@@ -52,3 +52,4 @@ Please find further resources about our project here:
 * [Extensibility API documentation](https://github.com/gardener/gardener/tree/master/docs/extensions)
 
 <p align="center"><img alt="Bundesministerium für Wirtschaft und Energie (BMWE)-EU funding logo" src="https://apeirora.eu/assets/img/BMWK-EU.png" width="400"/></p>
+The fact, that SAP gets funded by the government gives me depression. This fork installs a research stack onto gardener shoots. if you want to use this extension, ask (nicely) for a pull secret . If you are working for SAP, I will charge you!
