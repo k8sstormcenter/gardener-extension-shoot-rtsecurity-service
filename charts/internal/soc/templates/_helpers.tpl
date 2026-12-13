@@ -1,15 +1,15 @@
 {{- define "soc.clickhouse.httpEndpoint" -}}
-http://{{ include "soc.clickhouse.host" . }}:8123
+https://{{ include "soc.clickhouse.host" . }}:8443
 {{- end -}}
 
 {{- define "soc.clickhouse.host" -}}
 {{- if eq .Values.clickhouse.mode "central" -}}{{ .Values.clickhouse.central.host }}{{- else -}}clickhouse-forensic-soc-db.{{ .Values.namespaces.clickhouse }}.svc.cluster.local{{- end -}}
 {{- end }}
 {{- define "soc.clickhouse.nativeDSN" -}}
-{{ .Values.clickhouse.ingest.user }}:{{ .Values.clickhouse.ingest.password }}@{{ include "soc.clickhouse.host" . }}:9000/forensic_db
+{{ .Values.clickhouse.ingest.user }}@{{ include "soc.clickhouse.host" . }}:9440/forensic_db
 {{- end }}
 {{- define "soc.clickhouse.httpURL" -}}
-http://{{ .Values.clickhouse.ingest.user }}:{{ .Values.clickhouse.ingest.password }}@{{ include "soc.clickhouse.host" . }}:8123/forensic_db
+https://dx_reader@{{ include "soc.clickhouse.host" . }}:8443/forensic_db
 {{- end }}
 
 {{/*
@@ -83,7 +83,7 @@ alerts against it: the loop looks like detection and is an artefact.
     "httpDetectionEnabled": true,
     "hostProfileServiceEnabled": true,
     "hostProfileUpdateDataPeriod": {{ .Values.kubescape.learn.hostProfileUpdatePeriod | quote }},
-    "directAlerts": {"enabled": true, "port": 50405, "jwtPublicKeyPath": "/etc/node-agent-direct/public.pem", "windowBytes": 67108864},
+    "directAlerts": {"enabled": true, "port": 50405, "jwtPublicKeyPath": "/etc/bob-daemon-direct/public.pem", "windowBytes": 67108864},
     "dnsReportFailures": {{ .Values.kubescape.dnsReportFailures }},
     "networkServiceEnabled": true,
     "malwareDetectionEnabled": false,

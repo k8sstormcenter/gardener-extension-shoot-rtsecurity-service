@@ -36,6 +36,16 @@ spec:
       # bound total in-flight queries (default 100) so a burst can't peg the node;
       # the Live UI runs one query per widget, dx views have up to ~25 widgets
       max_concurrent_queries: "32"
+      # native protocol over TLS; logins by client-certificate CN. The views
+      # read through it.
+      tcp_port_secure: "9440"
+      # https with the same certificates and logins. The export and dx use it.
+      https_port: "8443"
+      openSSL/server/certificateFile: /etc/clickhouse-server/tls-native/tls.crt
+      openSSL/server/privateKeyFile: /etc/clickhouse-server/tls-native/tls.key
+      openSSL/server/caConfig: /etc/clickhouse-server/tls-native/ca.crt
+      openSSL/server/loadDefaultCAFile: "false"
+      openSSL/server/verificationMode: relaxed
 
     profiles:
       # Default profile: user-level session settings
@@ -78,31 +88,65 @@ spec:
       ingest_service/async_insert_busy_timeout_ms: "200"
 
     users:
-      # Analyst user: SELECT only
+      # Analyst user: SELECT only. Client certificate CN on the TLS port.
       forensic_analyst/profile: forensic_analyst
-      forensic_analyst/password: changeme-analyst
+      forensic_analyst/ssl_certificates/common_name: forensic_analyst
       forensic_analyst/networks/ip: "::/0"
       forensic_analyst/quota: default
 
-      # Ingest user: INSERT only
+      # Export user: creates/alters and writes forensic_db tables only.
       ingest_writer/profile: ingest_service
-      ingest_writer/password: changeme-ingest
+      ingest_writer/ssl_certificates/common_name: ingest_writer
       ingest_writer/networks/ip: "::/0"
       ingest_writer/quota: default
+      ingest_writer/grants/query: "GRANT SELECT, INSERT, ALTER, CREATE DATABASE, CREATE TABLE, CREATE VIEW, DROP TABLE, DROP VIEW ON forensic_db.*"
+
+      # dx reads forensic_db and writes nothing; its rows go through the export.
+      dx_reader/profile: default
+      dx_reader/ssl_certificates/common_name: dx_reader
+      dx_reader/networks/ip: "::/0"
+      dx_reader/quota: default
+      dx_reader/grants/query: "GRANT SELECT ON forensic_db.*"
+
+      # provisioning account (databases, users, quotas); certificate login only
+      provisioner/access_management: "1"
+      provisioner/ssl_certificates/common_name: provisioner
+      provisioner/networks/ip: "::/0"
 
   defaults:
     templates:
       podTemplate: forensic-pod
       dataVolumeClaimTemplate: data-volume
+      serviceTemplate: forensic-svc
     replicasUseFQDN: "yes"
 
   templates:
+    serviceTemplates:
+    - name: forensic-svc
+      generateName: clickhouse-{chi}
+      spec:
+        type: ClusterIP
+        ports:
+        - name: https
+          port: 8443
+        - name: tls-native
+          port: 9440
+
     podTemplates:
     - name: forensic-pod
       spec:
+        volumes:
+        - name: tls-native
+          secret:
+            secretName: forensic-soc-db-tls
+            optional: true
         containers:
         - name: clickhouse
           image: {{ .Values.images.clickhouseServer }}
+          volumeMounts:
+          - name: tls-native
+            mountPath: /etc/clickhouse-server/tls-native
+            readOnly: true
           # sized to the 4-vCPU / 8GiB node: cpu limit 3 (not 8) leaves a core for
           # vizier-pem/dx/kubelet so CH can't starve the whole node under load
           resources:

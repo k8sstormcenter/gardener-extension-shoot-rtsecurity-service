@@ -1,0 +1,219 @@
+{{- if .Values.clickhouse.deployOperator }}
+{{/*
+In-cluster equivalent of soc tree/clickhouse-lab/ensure-tls.sh.
+Mints a one-shot CA (discarding ca.key) and the certificate Secrets for ClickHouse
+native TLS (9440) and HTTPS (8443):
+  - <clickhouse>/forensic-soc-db-tls           (server)
+  - <pixie>/clickhouse-client-tls              (CN forensic_analyst)
+  - <pixie>/adaptive-export-clickhouse-tls     (CN ingest_writer)
+  - <honey>/dx-clickhouse-tls                  (CN dx_reader)
+  - <clickhouse>/soc-schema-clickhouse-tls     (CN ingest_writer, for soc-clickhouse-schema)
+
+Leaves certificates from another authority untouched; idempotent across reconciles.
+*/}}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: soc-clickhouse-tls
+  namespace: {{ .Values.namespaces.clickhouse }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: soc-clickhouse-tls
+  namespace: {{ .Values.namespaces.clickhouse }}
+rules:
+- apiGroups: [""]
+  resources: [secrets]
+  verbs: [get, create, patch, update]
+- apiGroups: [""]
+  resources: [pods]
+  verbs: [get, list, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: soc-clickhouse-tls
+  namespace: {{ .Values.namespaces.clickhouse }}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: soc-clickhouse-tls}
+subjects:
+- kind: ServiceAccount
+  name: soc-clickhouse-tls
+  namespace: {{ .Values.namespaces.clickhouse }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: soc-clickhouse-tls
+  namespace: {{ .Values.namespaces.pixie }}
+rules:
+- apiGroups: [""]
+  resources: [secrets]
+  verbs: [get, create, patch, update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: soc-clickhouse-tls
+  namespace: {{ .Values.namespaces.pixie }}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: soc-clickhouse-tls}
+subjects:
+- kind: ServiceAccount
+  name: soc-clickhouse-tls
+  namespace: {{ .Values.namespaces.clickhouse }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: soc-clickhouse-tls
+  namespace: {{ .Values.namespaces.honey }}
+rules:
+- apiGroups: [""]
+  resources: [secrets]
+  verbs: [get, create, patch, update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: soc-clickhouse-tls
+  namespace: {{ .Values.namespaces.honey }}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: soc-clickhouse-tls}
+subjects:
+- kind: ServiceAccount
+  name: soc-clickhouse-tls
+  namespace: {{ .Values.namespaces.clickhouse }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  annotations:
+    resources.gardener.cloud/mode: Ignore
+  name: soc-clickhouse-tls-{{ printf "%s|%s|%s|%s" .Values.images.kubectl .Values.namespaces.clickhouse .Values.namespaces.pixie .Values.namespaces.honey | sha256sum | trunc 8 }}
+  namespace: {{ .Values.namespaces.clickhouse }}
+spec:
+  backoffLimit: 30
+  template:
+    metadata:
+      labels: {app: soc-clickhouse-tls}
+    spec:
+      restartPolicy: OnFailure
+      serviceAccountName: soc-clickhouse-tls
+      containers:
+      - name: ensure-tls
+        image: {{ .Values.images.kubectl | quote }}
+        command:
+        - /bin/sh
+        - -c
+        - |
+          set -eu
+          CHI=forensic-soc-db
+          SERVER=forensic-soc-db-tls
+          DAYS=365
+          RENEW_DAYS=30
+          CLUSTER_DOMAIN=cluster.local
+          OWN="CN=$CHI certificates"
+
+          PLACES="
+          forensic_analyst:$PL_NS:clickhouse-client-tls
+          ingest_writer:$PL_NS:adaptive-export-clickhouse-tls
+          dx_reader:$HONEY_NS:dx-clickhouse-tls
+          ingest_writer:$CH_NS:soc-schema-clickhouse-tls
+          "
+
+          has() { kubectl -n "$1" get secret "$2" >/dev/null 2>&1; }
+
+          if has "$CH_NS" "$SERVER"; then
+            authority=$(kubectl -n "$CH_NS" get secret "$SERVER" -o jsonpath='{.data.ca\.crt}' | base64 -d \
+              | openssl x509 -noout -subject -nameopt RFC2253 2>/dev/null | sed 's/^subject= *//')
+            if [ "$authority" != "$OWN" ]; then
+              echo "ClickHouse certificates: $CH_NS/$SERVER is from another authority and is left as it is"
+              exit 0
+            fi
+          fi
+
+          renewal=false
+          if has "$CH_NS" "$SERVER"; then
+            renewal=true
+            complete=true
+            for entry in $PLACES; do
+              ns=$(echo "$entry" | cut -d: -f2)
+              sec=$(echo "$entry" | cut -d: -f3)
+              has "$ns" "$sec" || complete=false
+            done
+            if $complete \
+              && kubectl -n "$CH_NS" get secret "$SERVER" -o jsonpath='{.data.tls\.crt}' | base64 -d \
+              | openssl x509 -noout -checkend $((RENEW_DAYS * 86400)) >/dev/null 2>&1; then
+              echo "ClickHouse certificates: all present and valid"
+              exit 0
+            fi
+            echo "ClickHouse certificates: one is missing or ends within $RENEW_DAYS days, making all anew"
+          fi
+
+          umask 077
+          dir=$(mktemp -d)
+          trap 'rm -rf "${dir:?}"' EXIT
+          cd "$dir"
+
+          svc="clickhouse-$CHI"
+          cat > ca.ext <<EXT
+          basicConstraints=critical,CA:TRUE,pathlen:0
+          keyUsage=critical,keyCertSign
+          subjectKeyIdentifier=hash
+          EXT
+          cat > server.ext <<EXT
+          basicConstraints=CA:FALSE
+          keyUsage=digitalSignature
+          extendedKeyUsage=serverAuth
+          authorityKeyIdentifier=keyid
+          subjectAltName=DNS:$svc,DNS:$svc.$CH_NS,DNS:$svc.$CH_NS.svc,DNS:$svc.$CH_NS.svc.$CLUSTER_DOMAIN,DNS:*.$CH_NS.svc.$CLUSTER_DOMAIN
+          EXT
+          cat > client.ext <<EXT
+          basicConstraints=CA:FALSE
+          keyUsage=digitalSignature
+          extendedKeyUsage=clientAuth
+          authorityKeyIdentifier=keyid
+          EXT
+
+          key() { openssl ecparam -name prime256v1 -genkey -noout -out "$1"; }
+          key ca.key
+          openssl req -new -key ca.key -subj "/$OWN" -out ca.csr
+          openssl x509 -req -in ca.csr -signkey ca.key -days "$DAYS" -extfile ca.ext -out ca.crt 2>/dev/null
+          leaf() {
+            key "$1.key"
+            openssl req -new -key "$1.key" -subj "/CN=$2" -out "$1.csr"
+            openssl x509 -req -in "$1.csr" -CA ca.crt -CAkey ca.key -CAcreateserial \
+              -days "$DAYS" -extfile "$3" -out "$1.crt" 2>/dev/null
+          }
+          leaf server "$svc.$CH_NS.svc.$CLUSTER_DOMAIN" server.ext
+          for user in forensic_analyst ingest_writer dx_reader; do
+            leaf "$user" "$user" client.ext
+          done
+          rm -f ca.key
+
+          put() {
+            kubectl -n "$1" create secret generic "$2" \
+              --from-file=tls.crt="$3.crt" --from-file=tls.key="$3.key" --from-file=ca.crt=ca.crt \
+              --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+          }
+          put "$CH_NS" "$SERVER" server
+          for entry in $PLACES; do
+            user=$(echo "$entry" | cut -d: -f1)
+            ns=$(echo "$entry" | cut -d: -f2)
+            sec=$(echo "$entry" | cut -d: -f3)
+            put "$ns" "$sec" "$user"
+          done
+          echo "ClickHouse certificates created"
+
+          if $renewal; then
+            kubectl -n "$CH_NS" delete pod -l "clickhouse.altinity.com/chi=$CHI" --ignore-not-found >/dev/null
+            echo "ClickHouse restarted with the new certificate"
+          fi
+        env:
+        - name: CH_NS
+          value: {{ .Values.namespaces.clickhouse | quote }}
+        - name: PL_NS
+          value: {{ .Values.namespaces.pixie | quote }}
+        - name: HONEY_NS
+          value: {{ .Values.namespaces.honey | quote }}
+{{- end }}

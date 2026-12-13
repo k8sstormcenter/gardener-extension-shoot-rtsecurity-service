@@ -13,7 +13,7 @@ retention change reaches tables that already exist.
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: soc-clickhouse-schema
+  name: soc-clickhouse-schema-{{ printf "%s|%s|%v" .Values.images.clickhouseServer .Values.namespaces.clickhouse .Values.clickhouse.alertRetentionDays | sha256sum | trunc 8 }}
   namespace: {{ .Values.namespaces.clickhouse }}
 data:
   schema.sql: |
@@ -163,7 +163,7 @@ metadata:
     # for reconciliation to achieve either way. The churn was reaching the datastore and
     # starving the sensor of its own writes, which is the only reason to care.
     resources.gardener.cloud/mode: Ignore
-  name: soc-clickhouse-schema
+  name: soc-clickhouse-schema-{{ printf "%s|%s|%v" .Values.images.clickhouseServer .Values.namespaces.clickhouse .Values.clickhouse.alertRetentionDays | sha256sum | trunc 8 }}
   namespace: {{ .Values.namespaces.clickhouse }}
 spec:
   backoffLimit: 30
@@ -180,25 +180,42 @@ spec:
         - -c
         - |
           set -e
-          # The CHI takes a while to accept connections, and a Job that fails here is
+          cat > /tmp/ch-client.xml <<'XML'
+          <config>
+            <openSSL>
+              <client>
+                <certificateFile>/etc/ch-client/tls.crt</certificateFile>
+                <privateKeyFile>/etc/ch-client/tls.key</privateKeyFile>
+                <caConfig>/etc/ch-client/ca.crt</caConfig>
+                <loadDefaultCAFile>false</loadDefaultCAFile>
+                <verificationMode>strict</verificationMode>
+              </client>
+            </openSSL>
+          </config>
+          XML
+          # The CHI takes a while to accept TLS connections, and a Job that fails here is
           # retried by backoffLimit rather than leaving the schema half-applied.
-          until clickhouse-client --host "$CH_HOST" --user "$CH_USER" --password "$CH_PASSWORD" --query "SELECT 1" >/dev/null 2>&1; do
-            echo "waiting for $CH_HOST"; sleep 5
+          until clickhouse-client --config-file /tmp/ch-client.xml --secure --port 9440 --host "$CH_HOST" --user "$CH_USER" --query "SELECT 1" >/dev/null 2>&1; do
+            echo "waiting for $CH_HOST:9440"; sleep 5
           done
-          clickhouse-client --host "$CH_HOST" --user "$CH_USER" --password "$CH_PASSWORD" --multiquery < /schema/schema.sql
+          clickhouse-client --config-file /tmp/ch-client.xml --secure --port 9440 --host "$CH_HOST" --user "$CH_USER" --multiquery < /schema/schema.sql
           echo "schema applied"
         env:
         - name: CH_HOST
           value: {{ include "soc.clickhouse.host" . | quote }}
         - name: CH_USER
           value: {{ .Values.clickhouse.ingest.user | quote }}
-        - name: CH_PASSWORD
-          value: {{ .Values.clickhouse.ingest.password | quote }}
         volumeMounts:
         - name: schema
           mountPath: /schema
+        - name: ch-client
+          mountPath: /etc/ch-client
+          readOnly: true
       volumes:
       - name: schema
         configMap:
-          name: soc-clickhouse-schema
+          name: soc-clickhouse-schema-{{ printf "%s|%s|%v" .Values.images.clickhouseServer .Values.namespaces.clickhouse .Values.clickhouse.alertRetentionDays | sha256sum | trunc 8 }}
+      - name: ch-client
+        secret:
+          secretName: soc-schema-clickhouse-tls
 {{- end }}
