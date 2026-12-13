@@ -84,7 +84,8 @@ fail a render that is fine. A consumer that installs by Helm should set it.
 {{- $byName := dict }}
 {{- range $docs }}
 {{- $doc := fromYaml .content }}
-{{- if and (not $doc.Error) (eq (dig "kind" "" $doc) "ContainerProfile") }}
+{{- $kind := dig "kind" "" $doc }}
+{{- if and (not $doc.Error) (or (eq $kind "ContainerProfile") (eq $kind "RuntimeProfile")) }}
 {{- $_ := set $byName (dig "metadata" "name" "" $doc) $doc }}
 {{- end }}
 {{- end }}

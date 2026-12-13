@@ -17,7 +17,7 @@ metadata:
   namespace: {{ .Values.namespaces.honey }}
 type: Opaque
 stringData:
-  http-url: http://{{ .Values.clickhouse.ingest.user }}:{{ .Values.clickhouse.ingest.password }}@{{ include "soc.clickhouse.host" . }}:8123/?database=forensic_db
+  http-url: https://dx_reader@{{ include "soc.clickhouse.host" . }}:8443/?database=forensic_db
 ---
 # The attack suite dx scores its proof KPI against. It is wired on upstream's kssync branch
 # and NOT on the pull request this manifest is rendered from, so re-rendering drops it
@@ -144,7 +144,7 @@ rules:
 - apiGroups:
   - ""
   resourceNames:
-  - node-agent-bundle-policy
+  - bob-daemon-bundle-policy
   resources:
   - configmaps
   verbs:
@@ -156,10 +156,33 @@ metadata:
   name: dx-daemon-kubescape-reader
 rules:
 - apiGroups:
-  - spdx.softwarecomposition.kubescape.io
+  - profiles.sbob
   resources:
-  - containerprofiles
+  - runtimeprofiles
   - rogueartifacts
+  verbs:
+  - get
+  - list
+- apiGroups:
+  - ""
+  resources:
+  - nodes
+  - pods
+  - services
+  verbs:
+  - get
+  - list
+- apiGroups:
+  - discovery.k8s.io
+  resources:
+  - endpointslices
+  verbs:
+  - get
+  - list
+- apiGroups:
+  - cilium.io
+  resources:
+  - ciliumnodes
   verbs:
   - get
   - list
@@ -341,6 +364,8 @@ runs: the same document would score correctly on one load and nothing on the nex
           value: "150"
         - name: DX_EVIDENCE_GRAPH_CH
           value: {{ include "soc.clickhouse.httpURL" . }}
+        - name: DX_ORDERS_CH
+          value: {{ include "soc.clickhouse.httpURL" . }}
         image: {{ .Values.images.dxDaemon }}
         name: dx-daemon
         ports:
@@ -378,6 +403,9 @@ degrading it. A host binding nothing in the chart dials is not worth that.
         - name: alert-key
           mountPath: /etc/dx/node-agent-direct-jwt
           readOnly: true
+        - name: ch-client
+          mountPath: /etc/ch-client
+          readOnly: true
       imagePullSecrets:
       - name: dx-pull
       serviceAccountName: dx-daemon
@@ -396,6 +424,9 @@ degrading it. A host binding nothing in the chart dials is not worth that.
           items:
           - key: key.pem
             path: key.pem
+      - name: ch-client
+        secret:
+          secretName: dx-clickhouse-tls
       terminationGracePeriodSeconds: 35
       tolerations:
       - operator: Exists

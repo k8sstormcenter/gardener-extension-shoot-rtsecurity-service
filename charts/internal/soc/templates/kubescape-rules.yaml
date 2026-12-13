@@ -82,7 +82,7 @@ is either bound or listed as deliberately unbound.
 # The binding stays ours either way: which rules fire on which namespaces is a per-shoot
 # decision, not part of the signed-off rule set.
 ---
-apiVersion: kubescape.io/v1
+apiVersion: rules.sbob/v1
 kind: RuntimeRuleAlertBinding
 metadata:
   name: all-rules-all-pods

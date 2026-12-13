@@ -1,11 +1,11 @@
 {{- if .Values.kubescape.enabled }}
 {{/*
-Static render of the kubescape-operator chart: runtime detection only, no cloud backend,
-upstream default rules off, alert cooldown off. Rendered ahead of time rather than nested
-because the extension renders one chart into the shoot ManagedResource and GRM, not helm,
-owns the objects, so helm hooks and lookup() would never run.
-Regenerate with `helm template` and the same values when the pin moves. The rule set lives
-in kubescape-rules.yaml.
+Static render of the bob-daemon 1.41.0-duckling263 chart (from soc branch lts):
+runtime detection only, no cloud backend, upstream default rules off, profiles.sbob
+and rules.sbob API groups. Rendered ahead of time rather than nested because the
+extension renders one chart into the shoot ManagedResource and GRM, not helm, owns
+the objects. Regenerate with `helm template --include-crds` when the pin moves.
+The rule set lives in kubescape-rules.yaml.
 */}}
 ---
 apiVersion: v1
@@ -16,158 +16,17 @@ spec:
   finalizers:
   - kubernetes
 ---
-# Source: kubescape-operator/crds/cluster-security-exception.crd.yaml
-apiVersion: apiextensions.k8s.io/v1
-kind: CustomResourceDefinition
-metadata:
-  name: clustersecurityexceptions.kubescape.io
-spec:
-  conversion:
-    strategy: None
-  group: kubescape.io
-  names:
-    plural: clustersecurityexceptions
-    singular: clustersecurityexception
-    kind: ClusterSecurityException
-    listKind: ClusterSecurityExceptionList
-    shortNames:
-      - cse
-  scope: Cluster
-  versions:
-    - name: v1beta1
-      served: true
-      storage: true
-      schema:
-        openAPIV3Schema:
-          type: object
-          required: ["spec"]
-          properties:
-            spec:
-              type: object
-              x-kubernetes-validations:
-                # expiresAt is not validated as future-dated: CRD CEL has no now(); expiry is enforced at scan time.
-                - rule: "(has(self.vulnerabilities) && size(self.vulnerabilities) > 0) || (has(self.posture) && size(self.posture) > 0)"
-                  message: "at least one of spec.vulnerabilities or spec.posture must be set"
-              properties:
-                author:
-                  type: string
-                reason:
-                  type: string
-                expiresAt:
-                  type: string
-                  format: date-time
-                match:
-                  type: object
-                  properties:
-                    namespaceSelector:
-                      type: object
-                      x-kubernetes-preserve-unknown-fields: true
-                    objectSelector:
-                      type: object
-                      x-kubernetes-preserve-unknown-fields: true
-                    resources:
-                      type: array
-                      items:
-                        type: object
-                        required:
-                          - kind
-                        properties:
-                          apiGroup:
-                            type: string
-                          kind:
-                            type: string
-                          name:
-                            type: string
-                    images:
-                      type: array
-                      items:
-                        type: string
-                vulnerabilities:
-                  type: array
-                  items:
-                    type: object
-                    x-kubernetes-validations:
-                      - rule: "self.status != 'not_affected' || has(self.justification)"
-                        message: "justification is required when status is not_affected"
-                    required:
-                      - vulnerability
-                      - status
-                    properties:
-                      vulnerability:
-                        type: object
-                        required:
-                          - id
-                        properties:
-                          id:
-                            type: string
-                          aliases:
-                            type: array
-                            items:
-                              type: string
-                      status:
-                        type: string
-                        enum:
-                          - not_affected
-                          - fixed
-                          - under_investigation
-                      justification:
-                        type: string
-                        enum:
-                          - component_not_present
-                          - vulnerable_code_not_present
-                          - vulnerable_code_not_in_execute_path
-                          - vulnerable_code_cannot_be_controlled_by_adversary
-                          - inline_mitigations_already_exist
-                      impactStatement:
-                        type: string
-                      expiredOnFix:
-                        type: boolean
-                posture:
-                  type: array
-                  items:
-                    type: object
-                    required:
-                      - controlID
-                      - action
-                    properties:
-                      controlID:
-                        type: string
-                      frameworkName:
-                        type: string
-                      action:
-                        type: string
-                        enum:
-                          - ignore
-                          - alert_only
-            status:
-              type: object
-      additionalPrinterColumns:
-        - name: Reason
-          type: string
-          jsonPath: .spec.reason
-        - name: Expires
-          type: string
-          jsonPath: .spec.expiresAt
-        - name: Age
-          type: date
-          jsonPath: .metadata.creationTimestamp
-      subresources:
-        status: {}
----
-# Source: kubescape-operator/crds/operator-command.crd.yaml
+# Source: bob-daemon/crds/operator-command.crd.yaml
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   name: operatorcommands.kubescape.io
 spec:
-  conversion:
-    strategy: None
   group: kubescape.io
   names:
     plural: operatorcommands
     singular: operatorcommand
     kind: OperatorCommand
-    listKind: OperatorCommandList
     shortNames:
       - opcmd
   scope: Namespaced
@@ -249,27 +108,15 @@ spec:
                   nullable: true
       subresources:
         status: {}
+
 ---
-# Source: kubescape-operator/crds/rules.crd.yaml
+# Source: bob-daemon/crds/rules.crd.yaml
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
-  annotations:
-    # Excluded from reconciliation: these four kept differing every sync after the
-    # defaulted fields were emitted, and nothing in the rendered object distinguishes
-    # them from the eighteen that converged - same scope, same version count, same
-    # status subresource, and not the four largest. What they do have in common is an
-    # operator of their own that also writes them, so the likely shape is two writers
-    # rather than a field we omit. Reconciliation is given up here rather than won.
-    #
-    # The cost: a definition changed by a re-vendor will NOT be applied. Remove this
-    # annotation for one sync when the vendored version bumps.
-    resources.gardener.cloud/mode: Ignore
-  name: rules.kubescape.io
+  name: rules.rules.sbob
 spec:
-  conversion:
-    strategy: None
-  group: kubescape.io
+  group: rules.sbob
   names:
     kind: Rules
     listKind: RulesList
@@ -390,154 +237,17 @@ spec:
                 - rules
       subresources:
         status: {}
+
 ---
-# Source: kubescape-operator/crds/security-exception.crd.yaml
-apiVersion: apiextensions.k8s.io/v1
-kind: CustomResourceDefinition
-metadata:
-  name: securityexceptions.kubescape.io
-spec:
-  conversion:
-    strategy: None
-  group: kubescape.io
-  names:
-    plural: securityexceptions
-    singular: securityexception
-    kind: SecurityException
-    listKind: SecurityExceptionList
-    shortNames:
-      - se
-  scope: Namespaced
-  versions:
-    - name: v1beta1
-      served: true
-      storage: true
-      schema:
-        openAPIV3Schema:
-          type: object
-          required: ["spec"]
-          properties:
-            spec:
-              type: object
-              x-kubernetes-validations:
-                # expiresAt is not validated as future-dated: CRD CEL has no now(); expiry is enforced at scan time.
-                - rule: "(has(self.vulnerabilities) && size(self.vulnerabilities) > 0) || (has(self.posture) && size(self.posture) > 0)"
-                  message: "at least one of spec.vulnerabilities or spec.posture must be set"
-              properties:
-                author:
-                  type: string
-                reason:
-                  type: string
-                expiresAt:
-                  type: string
-                  format: date-time
-                match:
-                  type: object
-                  properties:
-                    objectSelector:
-                      type: object
-                      x-kubernetes-preserve-unknown-fields: true
-                    resources:
-                      type: array
-                      items:
-                        type: object
-                        required:
-                          - kind
-                        properties:
-                          apiGroup:
-                            type: string
-                          kind:
-                            type: string
-                          name:
-                            type: string
-                    images:
-                      type: array
-                      items:
-                        type: string
-                vulnerabilities:
-                  type: array
-                  items:
-                    type: object
-                    x-kubernetes-validations:
-                      - rule: "self.status != 'not_affected' || has(self.justification)"
-                        message: "justification is required when status is not_affected"
-                    required:
-                      - vulnerability
-                      - status
-                    properties:
-                      vulnerability:
-                        type: object
-                        required:
-                          - id
-                        properties:
-                          id:
-                            type: string
-                          aliases:
-                            type: array
-                            items:
-                              type: string
-                      status:
-                        type: string
-                        enum:
-                          - not_affected
-                          - fixed
-                          - under_investigation
-                      justification:
-                        type: string
-                        enum:
-                          - component_not_present
-                          - vulnerable_code_not_present
-                          - vulnerable_code_not_in_execute_path
-                          - vulnerable_code_cannot_be_controlled_by_adversary
-                          - inline_mitigations_already_exist
-                      impactStatement:
-                        type: string
-                      expiredOnFix:
-                        type: boolean
-                posture:
-                  type: array
-                  items:
-                    type: object
-                    required:
-                      - controlID
-                      - action
-                    properties:
-                      controlID:
-                        type: string
-                      frameworkName:
-                        type: string
-                      action:
-                        type: string
-                        enum:
-                          - ignore
-                          - alert_only
-            status:
-              type: object
-      additionalPrinterColumns:
-        - name: Reason
-          type: string
-          jsonPath: .spec.reason
-        - name: Expires
-          type: string
-          jsonPath: .spec.expiresAt
-        - name: Age
-          type: date
-          jsonPath: .metadata.creationTimestamp
-      subresources:
-        status: {}
----
-# Source: kubescape-operator/crds/service-scan-result.crd.yaml
+# Source: bob-daemon/crds/service-scan-result.crd.yaml
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   name: servicesscanresults.kubescape.io
 spec:
-  conversion:
-    strategy: None
   group: kubescape.io
   names:
     kind: ServiceScanResult
-    listKind: ServiceScanResultList
     plural: servicesscanresults
     shortNames:
     - kssa
@@ -574,19 +284,17 @@ spec:
                     authenticated:
                       type: boolean
                       nullable: true
+
 ---
-# Source: kubescape-operator/charts/kubescape-alert-crd/crds/runtime-rule-binding.crd.yaml
+# Source: bob-daemon/charts/bob-daemon-alert-crd/crds/runtime-rule-binding.crd.yaml
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
-  name: runtimerulealertbindings.kubescape.io
+  name: runtimerulealertbindings.rules.sbob
 spec:
-  conversion:
-    strategy: None
-  group: kubescape.io
+  group: rules.sbob
   names:
     kind: RuntimeRuleAlertBinding
-    listKind: RuntimeRuleAlertBindingList
     plural: runtimerulealertbindings
     shortNames:
     - rab
@@ -677,91 +385,92 @@ spec:
                         type: string
                     severity:
                       type: string
+
 ---
-# Source: kubescape-operator/templates/configs/priority-class.yaml
+# Source: bob-daemon/templates/configs/priority-class.yaml
 apiVersion: scheduling.k8s.io/v1
 kind: PriorityClass
 metadata:
-  name: kubescape-critical
+  name: bob-critical
   annotations:
     
   labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: kubescape
-    app.kubernetes.io/component: kubescape-critical
-    app.kubernetes.io/version: "v0.1.0-rogue85"
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-critical
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
     app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: kubescape-critical
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
-value: 100000100
-description: "This priority class is for node-agent daemonset pods"
-preemptionPolicy: PreemptLowerPriority
+    app.kubernetes.io/part-of: bob
+    app: bob-critical
+    tier: bob-control-plane
+    sbob/ignore: "true"
+value: 1.000001e+08
+globalDefault: false
+description: "This priority class is for bob-daemon daemonset pods"
 ---
-# Source: kubescape-operator/templates/node-agent/serviceaccount.yaml
+# Source: bob-daemon/templates/node-agent/serviceaccount.yaml
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: node-agent
+  name: bob-daemon
   namespace: {{ .Values.namespaces.honey }}
   annotations:
     
   labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: kubescape
-    app.kubernetes.io/component: node-agent
-    app.kubernetes.io/version: "v0.1.0-rogue85"
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-daemon
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
     app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: node-agent
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
+    app.kubernetes.io/part-of: bob
+    app: bob-daemon
+    tier: bob-control-plane
+    sbob/ignore: "true"
 ---
-# Source: kubescape-operator/templates/operator/serviceaccount.yaml
+# Source: bob-daemon/templates/operator/serviceaccount.yaml
 kind: ServiceAccount
 apiVersion: v1
 metadata:
   annotations:
     
   labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: kubescape
-    app.kubernetes.io/component: operator
-    app.kubernetes.io/version: "v0.1.0-rogue85"
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-operator
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
     app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: operator
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
-  name: operator
+    app.kubernetes.io/part-of: bob
+    app: bob-operator
+    tier: bob-control-plane
+    sbob/ignore: "true"
+  name: bob-operator
   namespace: {{ .Values.namespaces.honey }}
 automountServiceAccountToken: false
 ---
-# Source: kubescape-operator/templates/storage/serviceaccount.yaml
+# Source: bob-daemon/templates/storage/serviceaccount.yaml
 kind: ServiceAccount
 apiVersion: v1
 metadata:
-  name: storage
+  name: bob-keeper
   namespace: {{ .Values.namespaces.honey }}
   annotations:
     
   labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: kubescape
-    app.kubernetes.io/component: storage
-    app.kubernetes.io/version: "v0.1.0-rogue85"
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-keeper
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
     app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: storage
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
+    app.kubernetes.io/part-of: bob
+    app: bob-keeper
+    tier: bob-control-plane
+    sbob/ignore: "true"
 ---
-# Source: kubescape-operator/templates/configs/cloud-secret.yaml
+# Source: bob-daemon/templates/configs/cloud-secret.yaml
 kind: Secret
 apiVersion: v1
 metadata:
@@ -770,50 +479,47 @@ metadata:
   annotations:
     
   labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: kubescape
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
     app.kubernetes.io/component: cloud-secret
-    app.kubernetes.io/version: "v0.1.0-rogue85"
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
     app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
+    app.kubernetes.io/part-of: bob
     app: cloud-secret
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
-    kubescape.io/infra: credentials
+    tier: bob-control-plane
+    sbob/ignore: "true"
+    sbob/infra: credentials
 type: Opaque
 data:
   account: ""
   accessKey: ""
 ---
-# Source: kubescape-operator/templates/configs/cloudapi-configmap.yaml
+# Source: bob-daemon/templates/configs/cloudapi-configmap.yaml
 kind: ConfigMap
 apiVersion: v1
 metadata:
-  name: ks-cloud-config
+  name: bob-cloud-config
   namespace: {{ .Values.namespaces.honey }}
   annotations:
     
   labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: kubescape
-    app.kubernetes.io/component: ks-cloud-config
-    app.kubernetes.io/version: "v0.1.0-rogue85"
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-cloud-config
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
     app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: ks-cloud-config
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
-    kubescape.io/tier: "core"
-    kubescape.io/infra: config
+    app.kubernetes.io/part-of: bob
+    app: bob-cloud-config
+    tier: bob-control-plane
+    sbob/ignore: "true"
+    sbob/tier: "core"
+    sbob/infra: config
 data:
   clusterData: |
     {
       "serviceDiscovery": false,
-      "vulnScanURL": "kubevuln:8080",
-      "kubevulnURL": "kubevuln:8080",
-      "kubescapeURL": "kubescape:8080",
       "clusterName": "{{ .Values.pixie.clusterName }}",
       "storage": true,
       "relevantImageVulnerabilitiesEnabled": false,
@@ -835,62 +541,38 @@ data:
       "riskAcceptance": false
     }
 ---
-# Source: kubescape-operator/templates/configs/components-configmap.yaml
+# Source: bob-daemon/templates/configs/components-configmap.yaml
 kind: ConfigMap
 apiVersion: v1
 metadata:
-  name: ks-capabilities
+  name: bob-capabilities
   namespace: {{ .Values.namespaces.honey }}
   annotations:
     
   labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: kubescape
-    app.kubernetes.io/component: ks-capabilities
-    app.kubernetes.io/version: "v0.1.0-rogue85"
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-capabilities
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
     app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: ks-capabilities
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
-    kubescape.io/tier: "core"
+    app.kubernetes.io/part-of: bob
+    app: bob-capabilities
+    tier: bob-control-plane
+    sbob/ignore: "true"
+    sbob/tier: "core"
 data:
   capabilities: |
     {
-      "capabilities":{"admissionController":"disable","agentRuntimePosture":"disable","autoUpgrading":"disable","configurationScan":"disable","continuousScan":"disable","hostProfileService":"enable","httpDetection":"enable","kubescapeOffline":"disable","malwareDetection":"disable","manageWorkloads":"disable","networkEventsStreaming":"disable","networkPolicyService":"enable","nodeProfileService":"enable","nodeSbomGeneration":"disable","nodeScan":"disable","operator":"enable","prometheusExporter":"disable","relevancy":"disable","remediation":"disable","riskAcceptance":"disable","runtimeDetection":"enable","runtimeObservability":"enable","scanEmbeddedSBOMs":"disable","seccompProfileBackend":"crd","seccompProfileService":"enable","syncSBOM":"disable","testing":{"nodeAgentMultiplication":{"enabled":false,"replicas":5}},"vexGeneration":"disable","vulnerabilityScan":"disable"},
-      "effectiveCapabilities":{"configurationScan":"disable","httpDetection":"enable","networkEventsStreaming":"disable","nodeProfileService":"disable","nodeScan":"disable","vulnerabilityScan":"disable"},
-      "capabilityWarnings":["capabilities.nodeProfileService=enable but the backend is not configured (.Values.server is empty / submit is disabled). This capability requires the synchronizer, which is only enabled when connected to a backend, so nodeProfileServiceEnabled renders as FALSE in the node-agent configmap and node profiles will NOT be generated. To use it, set .Values.server (requires account and accessKey, or an existing credentials.cloudSecret)."],
-      "components":{"autoUpdater":{"enabled":false},"clamAV":{"enabled":false},"cloudSecret":{"create":true,"name":"cloud-secret"},"customCaCertificates":{"name":"custom-ca-certificates"},"kubescape":{"enabled":false},"kubescapeScheduler":{"enabled":false},"kubevuln":{"enabled":false},"kubevulnScheduler":{"enabled":false},"nodeAgent":{"enabled":true},"operator":{"enabled":true},"prometheusExporter":{"enabled":false},"sbomScanner":{"enabled":false},"serviceDiscovery":{"enabled":false},"storage":{"enabled":true},"synchronizer":{"enabled":false}},
+      "capabilities":{"admissionController":"disable","hostProfileService":"enable","httpDetection":"enable","networkPolicyService":"enable","nodeSbomGeneration":"disable","operator":"enable","runtimeDetection":"enable","runtimeObservability":"enable","scanEmbeddedSBOMs":"disable","seccompProfileBackend":"crd","seccompProfileService":"enable","syncSBOM":"disable","testing":{"nodeAgentMultiplication":{"enabled":false,"replicas":5}}},
+      "effectiveCapabilities":{"httpDetection":"enable"},
+      "capabilityWarnings":[],
+      "components":{"cloudSecret":{"name":"cloud-secret"},"customCaCertificates":{"name":"custom-ca-certificates"},"nodeAgent":{"enabled":true},"operator":{"enabled":true},"sbomScanner":{"enabled":false},"storage":{"enabled":true}},
       "configurations":{"excludeJsonPaths":null,"otelUrl":null,"persistence":"enable","priorityClass":{"daemonset":100000100,"enabled":true},"prometheusAnnotations":"disable"} ,
       "serviceScanConfig" :{"enabled":false,"interval":"1h"}
     }
 ---
-# Source: kubescape-operator/templates/configs/matchingRules-configmap.yaml
-kind: ConfigMap
-apiVersion: v1
-metadata:
-  name: cs-matching-rules
-  namespace: {{ .Values.namespaces.honey }}
-  annotations:
-    
-  labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: kubescape
-    app.kubernetes.io/component: kubescape
-    app.kubernetes.io/version: "v0.1.0-rogue85"
-    app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: kubescape
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
-    kubescape.io/tier: "core"
-data:
-  matchingRules.json: |
-    {"match":[{"apiGroups":["apps"],"apiVersions":["v1"],"resources":["deployments"]}],"namespaces":["default"]}
----
-# Source: kubescape-operator/templates/node-agent/bundle-signing.yaml
+# Source: bob-daemon/templates/node-agent/bundle-signing.yaml
 # Root-signed trust policy enabling signed-bundle (SBoB) overlays.
 #
 # node-agent verifies this artifact against the root public key compiled into
@@ -907,10 +589,10 @@ data:
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: node-agent-bundle-policy
+  name: bob-daemon-bundle-policy
   namespace: {{ .Values.namespaces.honey }}
   labels:
-    kubescape.io/ignore: "true"
+    sbob/ignore: "true"
 data:
   trust-policy.json: |
     {
@@ -921,7 +603,8 @@ data:
         "classes": {
           "admission": {
             "signers": [
-              "key:58fd31c363a8fac06d6eb596c2e8c63d5913b4dc4b971ee62579ec41fff78826"
+              "key:58fd31c363a8fac06d6eb596c2e8c63d5913b4dc4b971ee62579ec41fff78826",
+              "key:2c6bd5e1e52cd5721c986bde87e84c382984d8d3263ddde7fc89d2e9c90c3fb3"
             ],
             "allowedSpecPaths": [
               "ingress",
@@ -930,7 +613,8 @@ data:
           },
           "base": {
             "signers": [
-              "key:162a08d59135652ee095ad2e0d927104c9e4eefe94f4ae844e7387ba1a7352d2"
+              "key:162a08d59135652ee095ad2e0d927104c9e4eefe94f4ae844e7387ba1a7352d2",
+              "key:1b962159c04a8b6dd5825b971d8417a144a1358d9e2f8c14368d14e1ebc67fbd"
             ],
             "allowedSpecPaths": [
               "architectures",
@@ -949,75 +633,85 @@ data:
           },
           "overlay": {
             "signers": [
-              "key:58fd31c363a8fac06d6eb596c2e8c63d5913b4dc4b971ee62579ec41fff78826"
+              "key:58fd31c363a8fac06d6eb596c2e8c63d5913b4dc4b971ee62579ec41fff78826",
+              "key:2c6bd5e1e52cd5721c986bde87e84c382984d8d3263ddde7fc89d2e9c90c3fb3"
             ],
             "allowedSpecPaths": [
               "execs",
               "opens"
             ]
+          },
+          "runtime": {
+            "signers": [
+              "key:162a08d59135652ee095ad2e0d927104c9e4eefe94f4ae844e7387ba1a7352d2",
+              "key:1b962159c04a8b6dd5825b971d8417a144a1358d9e2f8c14368d14e1ebc67fbd"
+            ],
+            "allowedSpecPaths": [
+              "capabilities",
+              "opens"
+            ]
           }
-        }
+        },
+        "policyVersion": 2
       },
       "annotations": {
-        "signature.kubescape.io/certificate": "LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJXekNDQVFHZ0F3SUJBZ0lRS2VKQVd2MllrOFFQN09sRUdOai9zakFLQmdncWhrak9QUVFEQWpBVU1SSXcKRUFZRFZRUURFd2xzYjJOaGJDMXJaWGt3SGhjTk1qWXdPREV4TVRjek9UQTBXaGNOTWpjd09ERXhNVGN6T1RBMApXakFVTVJJd0VBWURWUVFERXdsc2IyTmhiQzFyWlhrd1dUQVRCZ2NxaGtqT1BRSUJCZ2dxaGtqT1BRTUJCd05DCkFBVEFnaVE5TVBtc1k4Lzl0aWFORWZGNThDZ0lqV2JBaUpBeEVEdnpGMUxtdE5QZk9YVHJLQ2xqMFBnRFhOR3QKQ09yWUtRWGx5TEE3YVJJa1o3ZUhyaU1Ub3pVd016QU9CZ05WSFE4QkFmOEVCQU1DQjRBd0V3WURWUjBsQkF3dwpDZ1lJS3dZQkJRVUhBd013REFZRFZSMFRBUUgvQkFJd0FEQUtCZ2dxaGtqT1BRUURBZ05JQURCRkFpRUFoajRMCjVWZGVFaU1RSkJRV0NBZmFWcURKb1hiWnBwcWYvOGlDaDc3TXIxRUNJR2tZalJ2QUs5dzVzT1ZjQ282UDVEY3QKNzVIRVVGMXRqMUZTZ1V3NmFPS1oKLS0tLS1FTkQgQ0VSVElGSUNBVEUtLS0tLQo=",
-        "signature.kubescape.io/identity": "local-key",
-        "signature.kubescape.io/issuer": "local",
-        "signature.kubescape.io/signature": "MEQCICsn0SKro/Z1NFK9iTdWkcUAGyl+zEFkrJGZQG/R7inXAiBy6zigq/MkNmwgXZk7ec8kKKiiaO1LVwwikdQXVDOhOg==",
-        "signature.kubescape.io/timestamp": "1786469944"
+        "sbob/certificate": "LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUJYRENDQVFLZ0F3SUJBZ0lSQU9Eby9rWnh2Z3NDT1VZcE1PY0RPOXd3Q2dZSUtvWkl6ajBFQXdJd0ZERVMKTUJBR0ExVUVBeE1KYkc5allXd3RhMlY1TUI0WERUSTJNVEl3TXpJd016WXpORm9YRFRJM01USXdNekl3TXpZegpORm93RkRFU01CQUdBMVVFQXhNSmJHOWpZV3d0YTJWNU1Ga3dFd1lIS29aSXpqMENBUVlJS29aSXpqMERBUWNEClFnQUV3SUlrUFRENXJHUFAvYlltalJIeGVmQW9DSTFtd0lpUU1SQTc4eGRTNXJUVDN6bDA2eWdwWTlENEExelIKclFqcTJDa0Y1Y2l3TzJrU0pHZTNoNjRqRTZNMU1ETXdEZ1lEVlIwUEFRSC9CQVFEQWdlQU1CTUdBMVVkSlFRTQpNQW9HQ0NzR0FRVUZCd01ETUF3R0ExVWRFd0VCL3dRQ01BQXdDZ1lJS29aSXpqMEVBd0lEU0FBd1JRSWdPeXlmClZiRVJETmZaOUdTOVdjR2g3NjlSKzBjQkRqN1VGdU5mOUNybVYrY0NJUUNTZWMyakNUUFRKOEVpUmhsWk85OWYKTkZRbGZMdGFjUnVzM0dWQTkwdnZWQT09Ci0tLS0tRU5EIENFUlRJRklDQVRFLS0tLS0K",
+        "sbob/identity": "local-key",
+        "sbob/issuer": "local",
+        "sbob/signature": "MEYCIQCQJijQxQQbIAUnLcZrzI3+7jvaA1GUIL+YlBblvmiv3QIhAN/JppqoYAJOFlnYtCW9vN0jXTYpZJMJHOMY7GCm8VWB",
+        "sbob/timestamp": "1796330194"
       }
     }
 ---
-# Source: kubescape-operator/templates/node-agent/configmap.yaml
+# Source: bob-daemon/templates/node-agent/configmap.yaml
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: node-agent
+  name: bob-daemon
   namespace: {{ .Values.namespaces.honey }}
   annotations:
     
   labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: kubescape
-    app.kubernetes.io/component: node-agent
-    app.kubernetes.io/version: "v0.1.0-rogue85"
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-daemon
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
     app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: node-agent
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
-    kubescape.io/tier: "core"
+    app.kubernetes.io/part-of: bob
+    app: bob-daemon
+    tier: bob-control-plane
+    sbob/ignore: "true"
+    sbob/tier: "core"
 data:
   config.json: |
 {{ include "soc.kubescape.nodeAgentConfig" . | indent 4 }}
 ---
-# Source: kubescape-operator/templates/operator/configmap.yaml
+# Source: bob-daemon/templates/operator/configmap.yaml
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: operator
+  name: bob-operator
   namespace: {{ .Values.namespaces.honey }}
   annotations:
     
   labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: kubescape
-    app.kubernetes.io/component: operator
-    app.kubernetes.io/version: "v0.1.0-rogue85"
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-operator
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
     app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: operator
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
-    kubescape.io/tier: "core"
+    app.kubernetes.io/part-of: bob
+    app: bob-operator
+    tier: bob-control-plane
+    sbob/ignore: "true"
+    sbob/tier: "core"
 data:
   config.json: |
     {
       "excludeNamespaces": {{ include "soc.kubescape.excludeNamespaces" . | quote }},
       "namespace": "{{ .Values.namespaces.honey }}",
-      "triggersecurityframework": true,
-      "podScanGuardTime": "1h",
       "excludeJsonPaths":null,
       "nodeAgentAutoscaler": {
         "enabled": false,
@@ -1038,302 +732,240 @@ data:
         },
         "reconcileInterval": "5m",
         "templatePath": "/etc/templates/daemonset-template.yaml",
-        "operatorDeploymentName": "operator",
+        "operatorDeploymentName": "bob-operator",
         "goMemLimitPercentage": 0.8,
         "seLinuxType": "spc_t",
         "bottlerocketAutoDetect": true
       }
     }
 ---
-# Source: kubescape-operator/templates/operator/ks-recurring-cronjob-configmap.yaml
-kind: ConfigMap
+# Source: bob-daemon/templates/storage/certgen/configmap.yaml
 apiVersion: v1
+kind: ConfigMap
 metadata:
-  name: kubescape-cronjob-template
+  name: bob-keeper-certgen-scripts-1c799911
   namespace: {{ .Values.namespaces.honey }}
   annotations:
     
   labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: kubescape
-    app.kubernetes.io/component: ks-cloud-config
-    app.kubernetes.io/version: "v0.1.0-rogue85"
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-keeper
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
     app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: ks-cloud-config
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
-    kubescape.io/tier: "core"
+    app.kubernetes.io/part-of: bob
+    app: bob-keeper
+    tier: bob-control-plane
+    sbob/ignore: "true"
 data:
-  cronjobTemplate: |-
-    apiVersion: batch/v1
-    kind: CronJob
-    metadata:
-      name: kubescape-scheduler
-      namespace: {{ .Values.namespaces.honey }}
-      labels:
-        app: kubescape-scheduler
-        tier: ks-control-plane
-        kubescape.io/tier: "core"
-        armo.tier: "kubescape-scan"
-    spec:
-      schedule: "0 8 * * *"
-      successfulJobsHistoryLimit: 3
-      failedJobsHistoryLimit: 1
-      jobTemplate:
-        spec:
-          template:
-            metadata:
-              labels:
-                armo.tier: "kubescape-scan"
-                kubescape.io/tier: "core"
-            spec:
-              securityContext:
-                seccompProfile:
-                  type: RuntimeDefault
-              imagePullSecrets:
-              - name: duckling-pull
-              containers:
-              - name: kubescape-scheduler
-                image: "quay.io/kubescape/http-request:v0.2.20"
-                imagePullPolicy: IfNotPresent
-                securityContext:
-                  allowPrivilegeEscalation: false
-                  readOnlyRootFilesystem: true
-                  runAsNonRoot: true
-                  runAsUser: 100
-                resources:
-                  limits:
-                    cpu: 10m
-                    memory: 20Mi
-                  requests:
-                    cpu: 1m
-                    memory: 10Mi
-                args:
-                  - -method=post
-                  - -scheme=http
-                  - -host=operator:4002
-                  - -path=v1/triggerAction
-                  - -headers=Content-Type:application/json
-                  - -path-body=/home/ks/request-body.json
-                volumeMounts:
-                  - name: "request-body-volume"
-                    mountPath: /home/ks/request-body.json
-                    subPath: request-body.json
-                    readOnly: true
-              restartPolicy: Never
-              serviceAccountName: kubescape
-              automountServiceAccountToken: false
-              nodeSelector:
-                kubernetes.io/os: linux
-              affinity:
-              tolerations:
-              volumes:
-                - name: "request-body-volume" # placeholder
-                  configMap:
-                    name: kubescape-scheduler
----
-# Source: kubescape-operator/templates/operator/kv-recurring-cronjob-configmap.yaml
-kind: ConfigMap
-apiVersion: v1
-metadata:
-  name: kubevuln-cronjob-template # TODO: update template name
-  namespace: {{ .Values.namespaces.honey }}
-  annotations:
+  certgen-create.sh: |
+    #!/usr/bin/env bash
+    set -euo pipefail
     
-  labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: kubescape
-    app.kubernetes.io/component: ks-cloud-config
-    app.kubernetes.io/version: "v0.1.0-rogue85"
-    app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: ks-cloud-config
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
-    kubescape.io/tier: "core"
-data:
-  cronjobTemplate: |-
-    apiVersion: batch/v1
-    kind: CronJob
-    metadata:
-      name: kubevuln-scheduler
-      namespace: {{ .Values.namespaces.honey }}
-      labels:
-        app: kubevuln-scheduler
-        tier: ks-control-plane
-        kubescape.io/tier: "core"
-        armo.tier: "vuln-scan"
-    spec:
-      schedule: "0 0 * * *"
-      successfulJobsHistoryLimit: 3
-      failedJobsHistoryLimit: 1
-      jobTemplate:
-        spec:
-          template:
-            metadata:
-              labels:
-                armo.tier: "vuln-scan"
-                kubescape.io/tier: "core"
-            spec:
-              securityContext:
-                seccompProfile:
-                  type: RuntimeDefault
-              imagePullSecrets:
-              - name: duckling-pull
-              containers:
-              - name: kubevuln-scheduler
-                image: "quay.io/kubescape/http-request:v0.2.20"
-                imagePullPolicy: IfNotPresent
-                securityContext:
-                  allowPrivilegeEscalation: false
-                  readOnlyRootFilesystem: true
-                  runAsNonRoot: true
-                  runAsUser: 100
-                resources:
-                  limits:
-                    cpu: 10m
-                    memory: 20Mi
-                  requests:
-                    cpu: 1m
-                    memory: 10Mi
-                args:
-                  - -method=post
-                  - -scheme=http
-                  - -host=operator:4002
-                  - -path=v1/triggerAction
-                  - -headers=Content-Type:application/json
-                  - -path-body=/home/ks/request-body.json
-                volumeMounts:
-                  - name: "request-body-volume"
-                    mountPath: /home/ks/request-body.json
-                    subPath: request-body.json
-                    readOnly: true
-              restartPolicy: Never
-              serviceAccountName: kubevuln
-              automountServiceAccountToken: false
-              nodeSelector:
-                kubernetes.io/os: linux
-              affinity:
-              tolerations:
-              volumes:
-                - name: "request-body-volume" # placeholder
-                  configMap:
-                    name: kubevuln-scheduler
----
-# Source: kubescape-operator/templates/operator/registry-scan-recurring-cronjob-configmap.yaml
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  namespace: {{ .Values.namespaces.honey }}
-  annotations:
+    NAMESPACE=""
+    SECRET_NAME=""
+    HOSTS=""
+    OUT_DIR=""
+    CA_NAME="ca"
+    CERT_NAME="cert"
+    KEY_NAME="key"
+    DAYS="36500"
     
-  labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: kubescape
-    app.kubernetes.io/component: ks-cloud-config
-    app.kubernetes.io/version: "v0.1.0-rogue85"
-    app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: ks-cloud-config
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
-    kubescape.io/tier: "core"
-  name: registry-scan-cronjob-template
-data:
-  cronjobTemplate: |-
-    apiVersion: batch/v1
-    kind: CronJob
-    metadata:
-      name: registry-scheduler
-      namespace: {{ .Values.namespaces.honey }}
-      labels:
-        app: registry-scheduler
-        kubescape.io/tier: "core"
-        tier: ks-control-plane
-        armo.tier: "registry-scan"
-    spec:
-      schedule: "0 0 * * *"
-      successfulJobsHistoryLimit: 3
-      failedJobsHistoryLimit: 1
-      jobTemplate:
-        spec:
-          template:
-            metadata:
-              labels:
-                armo.tier: "registry-scan"
-                kubescape.io/tier: "core"
-            spec:
-              securityContext:
-                seccompProfile:
-                  type: RuntimeDefault
-              imagePullSecrets:
-              - name: duckling-pull
-              containers:
-              - name: registry-scheduler
-                image: "quay.io/kubescape/http-request:v0.2.20"
-                imagePullPolicy: IfNotPresent
-                securityContext:
-                  allowPrivilegeEscalation: false
-                  readOnlyRootFilesystem: true
-                  runAsNonRoot: true
-                  runAsUser: 100
-                resources:
-                  limits:
-                    cpu: 10m
-                    memory: 20Mi
-                  requests:
-                    cpu: 1m
-                    memory: 10Mi
-                args:
-                  - -method=post
-                  - -scheme=http
-                  - -host=operator:4002
-                  - -path=v1/triggerAction
-                  - -headers=Content-Type:application/json
-                  - -path-body=/home/ks/request-body.json
-                volumeMounts:
-                  - name: "request-body-volume"
-                    mountPath: /home/ks/request-body.json
-                    subPath: request-body.json
-                    readOnly: true
-              restartPolicy: Never
-              serviceAccountName: kubevuln
-              automountServiceAccountToken: false
-              nodeSelector:
-                kubernetes.io/os: linux
-              affinity:
-              tolerations:
-              volumes:
-                - name: "request-body-volume" # placeholder
-                  configMap:
-                    name: registry-scheduler
+    usage() {
+      cat >&2 <<EOF
+    Usage: certgen-create.sh [flags]
+      -n, --namespace      Namespace for the secret (required)
+      -s, --secret-name    Name of the secret to read/create (required)
+      -H, --host           Comma-separated DNS SANs for the leaf cert (required)
+      -o, --out-dir        Directory to write the leaf cert/key into (required)
+          --ca-name        Key in the secret for the CA cert (default: ca)
+          --cert-name      Key in the secret for the leaf cert (default: cert)
+          --key-name       Key in the secret for the leaf key (default: key)
+          --days           Validity in days (default: 36500 ~= 100y)
+    EOF
+      exit 2
+    }
+    
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        -n|--namespace)   NAMESPACE="$2";   shift 2;;
+        -s|--secret-name) SECRET_NAME="$2"; shift 2;;
+        -H|--host)        HOSTS="$2";       shift 2;;
+        -o|--out-dir)     OUT_DIR="$2";     shift 2;;
+        --ca-name)        CA_NAME="$2";     shift 2;;
+        --cert-name)      CERT_NAME="$2";   shift 2;;
+        --key-name)       KEY_NAME="$2";    shift 2;;
+        --days)           DAYS="$2";        shift 2;;
+        -h|--help)        usage;;
+        *) echo "unknown flag: $1" >&2; usage;;
+      esac
+    done
+    
+    [[ -n "$NAMESPACE"   ]] || { echo "--namespace required"   >&2; usage; }
+    [[ -n "$SECRET_NAME" ]] || { echo "--secret-name required" >&2; usage; }
+    [[ -n "$HOSTS"       ]] || { echo "--host required"        >&2; usage; }
+    [[ -n "$OUT_DIR"     ]] || { echo "--out-dir required"     >&2; usage; }
+    
+    mkdir -p "$OUT_DIR"
+    
+    # --- path 1: secret already exists -> just materialize cert / key ---
+    if SECRET_JSON="$(kubectl -n "$NAMESPACE" get secret "$SECRET_NAME" -o json 2>/dev/null)"; then
+      echo "secret $NAMESPACE/$SECRET_NAME exists, reusing"
+      echo "$SECRET_JSON" | jq -er --arg k "$CERT_NAME" '.data[$k] // empty' | base64 -d > "$OUT_DIR/$CERT_NAME"
+      echo "$SECRET_JSON" | jq -er --arg k "$KEY_NAME"  '.data[$k] // empty' | base64 -d > "$OUT_DIR/$KEY_NAME"
+      [[ -s "$OUT_DIR/$CERT_NAME" && -s "$OUT_DIR/$KEY_NAME" ]] || { echo "secret missing $CERT_NAME/$KEY_NAME" >&2; exit 1; }
+      exit 0
+    fi
+    
+    # --- path 2: generate CA + leaf, save locally and to a new secret ---
+    echo "secret $NAMESPACE/$SECRET_NAME not found, generating"
+    
+    TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+    
+    # Build SANs from the comma-separated host list (DNS only).
+    SAN=""; i=0
+    IFS=',' read -ra HOST_ARR <<< "$HOSTS"
+    for h in "${HOST_ARR[@]}"; do
+      i=$((i+1))
+      SAN+="DNS.${i} = ${h}"$'\n'
+    done
+    
+    cat > "$TMP/leaf.cnf" <<EOF
+    [req]
+    distinguished_name = dn
+    req_extensions     = v3
+    prompt             = no
+    [dn]
+    CN = ${HOST_ARR[0]}
+    [v3]
+    subjectAltName = @san
+    keyUsage = digitalSignature, keyEncipherment
+    extendedKeyUsage = serverAuth
+    [san]
+    ${SAN}
+    EOF
+    
+    # CA
+    openssl ecparam -name prime256v1 -genkey -noout -out "$TMP/ca.key"
+    openssl req -x509 -new -key "$TMP/ca.key" -days "$DAYS" -subj "/O=certgen-ca" -out "$TMP/ca.crt"
+    
+    # Leaf
+    openssl ecparam -name prime256v1 -genkey -noout -out "$TMP/tls.key"
+    openssl req -new -key "$TMP/tls.key" -config "$TMP/leaf.cnf" -out "$TMP/tls.csr"
+    openssl x509 -req -in "$TMP/tls.csr" -CA "$TMP/ca.crt" -CAkey "$TMP/ca.key" -CAcreateserial \
+      -days "$DAYS" -extensions v3 -extfile "$TMP/leaf.cnf" -out "$TMP/tls.crt"
+    
+    # Local copy for the pod (filenames mirror the secret keys).
+    cp "$TMP/tls.crt" "$OUT_DIR/$CERT_NAME"
+    cp "$TMP/tls.key" "$OUT_DIR/$KEY_NAME"
+    
+    # Persist to a new secret so subsequent pod restarts and the patch step can reuse it.
+    kubectl -n "$NAMESPACE" create secret generic "$SECRET_NAME" \
+      --from-file="${CA_NAME}=$TMP/ca.crt" \
+      --from-file="${CERT_NAME}=$TMP/tls.crt" \
+      --from-file="${KEY_NAME}=$TMP/tls.key"
+    
+  certgen-patch.sh: |
+    #!/usr/bin/env bash
+    set -euo pipefail
+    
+    NAMESPACE=""
+    SECRET_NAME=""
+    CA_NAME="ca"
+    RESOURCE_TYPE=""
+    RESOURCE_NAME=""
+    RETRIES="60"
+    RETRY_INTERVAL="5"
+    
+    usage() {
+      cat >&2 <<EOF
+    Usage: certgen-patch.sh [flags]
+      -n, --namespace        Namespace of the secret (required)
+      -s, --secret-name      Name of the secret holding the CA (required)
+      -c, --ca-name          Key inside the secret holding the CA cert (default: ca)
+      -t, --resource-type    Resource to patch: apiservice | vwc (required)
+      -r, --resource-name    Name of the resource to patch (required)
+          --retries          Max patch attempts (default: 60)
+          --retry-interval   Seconds between attempts (default: 5)
+    EOF
+      exit 2
+    }
+    
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        -n|--namespace)      NAMESPACE="$2";      shift 2;;
+        -s|--secret-name)    SECRET_NAME="$2";    shift 2;;
+        -c|--ca-name)        CA_NAME="$2";        shift 2;;
+        -t|--resource-type)  RESOURCE_TYPE="$2";  shift 2;;
+        -r|--resource-name)  RESOURCE_NAME="$2";  shift 2;;
+        --retries)           RETRIES="$2";        shift 2;;
+        --retry-interval)    RETRY_INTERVAL="$2"; shift 2;;
+        -h|--help)           usage;;
+        *) echo "unknown flag: $1" >&2; usage;;
+      esac
+    done
+    
+    [[ -n "$NAMESPACE"     ]] || { echo "--namespace required"     >&2; usage; }
+    [[ -n "$SECRET_NAME"   ]] || { echo "--secret-name required"   >&2; usage; }
+    [[ -n "$RESOURCE_TYPE" ]] || { echo "--resource-type required" >&2; usage; }
+    [[ -n "$RESOURCE_NAME" ]] || { echo "--resource-name required" >&2; usage; }
+    
+    case "$RESOURCE_TYPE" in
+      apiservice|vwc) ;;
+      *) echo "--resource-type must be 'apiservice' or 'vwc', got '$RESOURCE_TYPE'" >&2; exit 2;;
+    esac
+    
+    CA_BUNDLE="$(kubectl -n "$NAMESPACE" get secret "$SECRET_NAME" -o json | jq -er --arg k "$CA_NAME" '.data[$k] // empty')"
+    [[ -n "$CA_BUNDLE" ]] || { echo "no '$CA_NAME' key in secret $NAMESPACE/$SECRET_NAME" >&2; exit 1; }
+    
+    patch_once() {
+      case "$RESOURCE_TYPE" in
+        apiservice)
+          kubectl patch apiservice "$RESOURCE_NAME" --type=merge \
+            -p "{\"spec\":{\"caBundle\":\"$CA_BUNDLE\",\"insecureSkipTLSVerify\":false}}"
+          ;;
+        vwc)
+          kubectl patch validatingwebhookconfiguration "$RESOURCE_NAME" --type=json \
+            -p "[{\"op\":\"add\",\"path\":\"/webhooks/0/clientConfig/caBundle\",\"value\":\"$CA_BUNDLE\"}]"
+          ;;
+      esac
+    }
+    
+    for i in $(seq 1 "$RETRIES"); do
+      if patch_once; then
+        exit 0
+      fi
+      echo "patch attempt $i/$RETRIES failed, retrying in ${RETRY_INTERVAL}s" >&2
+      sleep "$RETRY_INTERVAL"
+    done
+    
+    echo "patch failed after $RETRIES attempts" >&2
+    exit 1
 ---
-# Source: kubescape-operator/templates/storage/configmap.yaml
+# Source: bob-daemon/templates/storage/configmap.yaml
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: storage
+  name: bob-keeper
   namespace: {{ .Values.namespaces.honey }}
   labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: kubescape
-    app.kubernetes.io/component: storage
-    app.kubernetes.io/version: "v0.1.0-rogue85"
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-keeper
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
     app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: storage
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
-    kubescape.io/tier: "core"
+    app.kubernetes.io/part-of: bob
+    app: bob-keeper
+    tier: bob-control-plane
+    sbob/ignore: "true"
+    sbob/tier: "core"
 data:
   config.json: |
     {
       "cleanupInterval": "6h",
+      "maxSniffingTimePerContainer": "24h",
       "disableVirtualCRDs": false,
       "disableSeccompProfileEndpoint": true,
       "excludeJsonPaths": null,
@@ -1341,36 +973,32 @@ data:
       "defaultWorkerCount": 2,
       "defaultMaxObjectSize": 400000,
       "queueManagerEnabled": true,
-      "kindQueues": {"containerprofiles":{"maxObjectSize":2500000,"queueLength":50,"workerCount":2},"openvulnerabilityexchangecontainers":{"maxObjectSize":500000,"queueLength":50,"workerCount":1},"sbomsyftfiltereds":{"maxObjectSize":50000000,"queueLength":50,"workerCount":1},"sbomsyfts":{"maxObjectSize":100000000,"queueLength":50,"workerCount":1},"vulnerabilitymanifests":{"maxObjectSize":50000000,"queueLength":50,"workerCount":1}},
+      "kindQueues": {"containerprofiles":{"maxObjectSize":2500000,"queueLength":50,"workerCount":2},"sbomsyftfiltereds":{"maxObjectSize":50000000,"queueLength":50,"workerCount":1},"sbomsyfts":{"maxObjectSize":100000000,"queueLength":50,"workerCount":1}},
       "tlsClientCaFile": "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt",
       "tlsServerCertFile": "/etc/storage-ca-certificates/tls.crt",
       "tlsServerKeyFile": "/etc/storage-ca-certificates/tls.key",
       "serverBindPort": "8443"
     }
 ---
-# Source: kubescape-operator/templates/storage/pvc.yaml
+# Source: bob-daemon/templates/storage/pvc.yaml
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: kubescape-storage
+  name: bob-keeper
   namespace: {{ .Values.namespaces.honey }}
   annotations:
-    # Bound PVCs get storageClassName/volumeName filled in by the cluster; a re-apply of
-    # this template is then an immutable-field change and fails the whole ManagedResource.
-    # ignore=true: GRM creates the object once and never updates it (mode=Ignore would
-    # skip creation and orphan an existing one).
-    resources.gardener.cloud/ignore: "true"
+    
   labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: kubescape
-    app.kubernetes.io/component: storage
-    app.kubernetes.io/version: "v0.1.0-rogue85"
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-keeper
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
     app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: storage
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
+    app.kubernetes.io/part-of: bob
+    app: bob-keeper
+    tier: bob-control-plane
+    sbob/ignore: "true"
 spec:
 {{- if .Values.kubescape.storageClassName }}
   storageClassName: {{ .Values.kubescape.storageClassName }}
@@ -1381,15 +1009,13 @@ spec:
     requests:
       storage: 5Gi
 ---
-# Source: kubescape-operator/templates/node-agent-crds/cloudproviderinfo-crd.yaml
+# Source: bob-daemon/templates/node-agent-crds/cloudproviderinfo-crd.yaml
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
-  name: cloudproviderinfos.hostdata.kubescape.cloud
+  name: cloudproviderinfos.hostdata.sbob
 spec:
-  conversion:
-    strategy: None
-  group: hostdata.kubescape.cloud
+  group: hostdata.sbob
   names:
     kind: CloudProviderInfo
     listKind: CloudProviderInfoList
@@ -1418,15 +1044,13 @@ spec:
       type: string
       jsonPath: .status.lastSensed
 ---
-# Source: kubescape-operator/templates/node-agent-crds/cniinfo-crd.yaml
+# Source: bob-daemon/templates/node-agent-crds/cniinfo-crd.yaml
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
-  name: cniinfos.hostdata.kubescape.cloud
+  name: cniinfos.hostdata.sbob
 spec:
-  conversion:
-    strategy: None
-  group: hostdata.kubescape.cloud
+  group: hostdata.sbob
   names:
     kind: CNIInfo
     listKind: CNIInfoList
@@ -1455,15 +1079,13 @@ spec:
       type: string
       jsonPath: .status.lastSensed
 ---
-# Source: kubescape-operator/templates/node-agent-crds/controlplaneinfo-crd.yaml
+# Source: bob-daemon/templates/node-agent-crds/controlplaneinfo-crd.yaml
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
-  name: controlplaneinfos.hostdata.kubescape.cloud
+  name: controlplaneinfos.hostdata.sbob
 spec:
-  conversion:
-    strategy: None
-  group: hostdata.kubescape.cloud
+  group: hostdata.sbob
   names:
     kind: ControlPlaneInfo
     listKind: ControlPlaneInfoList
@@ -1492,15 +1114,13 @@ spec:
       type: string
       jsonPath: .status.lastSensed
 ---
-# Source: kubescape-operator/templates/node-agent-crds/kernelversion-crd.yaml
+# Source: bob-daemon/templates/node-agent-crds/kernelversion-crd.yaml
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
-  name: kernelversions.hostdata.kubescape.cloud
+  name: kernelversions.hostdata.sbob
 spec:
-  conversion:
-    strategy: None
-  group: hostdata.kubescape.cloud
+  group: hostdata.sbob
   names:
     kind: KernelVersion
     listKind: KernelVersionList
@@ -1529,15 +1149,13 @@ spec:
       type: string
       jsonPath: .status.lastSensed
 ---
-# Source: kubescape-operator/templates/node-agent-crds/kubeletinfo-crd.yaml
+# Source: bob-daemon/templates/node-agent-crds/kubeletinfo-crd.yaml
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
-  name: kubeletinfos.hostdata.kubescape.cloud
+  name: kubeletinfos.hostdata.sbob
 spec:
-  conversion:
-    strategy: None
-  group: hostdata.kubescape.cloud
+  group: hostdata.sbob
   names:
     kind: KubeletInfo
     listKind: KubeletInfoList
@@ -1566,15 +1184,13 @@ spec:
       type: string
       jsonPath: .status.lastSensed
 ---
-# Source: kubescape-operator/templates/node-agent-crds/kubeproxyinfo-crd.yaml
+# Source: bob-daemon/templates/node-agent-crds/kubeproxyinfo-crd.yaml
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
-  name: kubeproxyinfos.hostdata.kubescape.cloud
+  name: kubeproxyinfos.hostdata.sbob
 spec:
-  conversion:
-    strategy: None
-  group: hostdata.kubescape.cloud
+  group: hostdata.sbob
   names:
     kind: KubeProxyInfo
     listKind: KubeProxyInfoList
@@ -1603,15 +1219,13 @@ spec:
       type: string
       jsonPath: .status.lastSensed
 ---
-# Source: kubescape-operator/templates/node-agent-crds/linuxkernelvariables-crd.yaml
+# Source: bob-daemon/templates/node-agent-crds/linuxkernelvariables-crd.yaml
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
-  name: linuxkernelvariables.hostdata.kubescape.cloud
+  name: linuxkernelvariables.hostdata.sbob
 spec:
-  conversion:
-    strategy: None
-  group: hostdata.kubescape.cloud
+  group: hostdata.sbob
   names:
     kind: LinuxKernelVariables
     listKind: LinuxKernelVariablesList
@@ -1640,15 +1254,13 @@ spec:
       type: string
       jsonPath: .status.lastSensed
 ---
-# Source: kubescape-operator/templates/node-agent-crds/linuxsecurityhardening-crd.yaml
+# Source: bob-daemon/templates/node-agent-crds/linuxsecurityhardening-crd.yaml
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
-  name: linuxsecurityhardeningstatuses.hostdata.kubescape.cloud
+  name: linuxsecurityhardeningstatuses.hostdata.sbob
 spec:
-  conversion:
-    strategy: None
-  group: hostdata.kubescape.cloud
+  group: hostdata.sbob
   names:
     kind: LinuxSecurityHardeningStatus
     listKind: LinuxSecurityHardeningStatusList
@@ -1677,15 +1289,13 @@ spec:
       type: string
       jsonPath: .status.lastSensed
 ---
-# Source: kubescape-operator/templates/node-agent-crds/openports-crd.yaml
+# Source: bob-daemon/templates/node-agent-crds/openports-crd.yaml
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
-  name: openportslists.hostdata.kubescape.cloud
+  name: openportslists.hostdata.sbob
 spec:
-  conversion:
-    strategy: None
-  group: hostdata.kubescape.cloud
+  group: hostdata.sbob
   names:
     kind: OpenPortsList
     listKind: OpenPortsListList
@@ -1714,17 +1324,15 @@ spec:
       type: string
       jsonPath: .status.lastSensed
 ---
-# Source: kubescape-operator/templates/node-agent-crds/osreleasefile-crd.yaml
+# Source: bob-daemon/templates/node-agent-crds/osreleasefile-crd.yaml
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
-  name: osreleasefiles.hostdata.kubescape.cloud
+  name: osreleasefiles.hostdata.sbob
   annotations:
     controller-gen.kubebuilder.io/version: v0.11.1
 spec:
-  conversion:
-    strategy: None
-  group: hostdata.kubescape.cloud
+  group: hostdata.sbob
   names:
     kind: OsReleaseFile
     listKind: OsReleaseFileList
@@ -1780,7 +1388,7 @@ spec:
       type: date
       jsonPath: .metadata.creationTimestamp
 ---
-# Source: kubescape-operator/templates/storage/seccompprofile-crd.yaml
+# Source: bob-daemon/templates/storage/seccompprofile-crd.yaml
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
@@ -1788,19 +1396,17 @@ metadata:
   annotations:
     
   labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: kubescape
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
     app.kubernetes.io/component: seccompprofile
-    app.kubernetes.io/version: "v0.1.0-rogue85"
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
     app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
+    app.kubernetes.io/part-of: bob
     app: seccompprofile
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
+    tier: bob-control-plane
+    sbob/ignore: "true"
 spec:
-  conversion:
-    strategy: None
   group: kubescape.io
   names:
     plural: seccompprofiles
@@ -2108,24 +1714,24 @@ spec:
           type: date
           jsonPath: .metadata.creationTimestamp
 ---
-# Source: kubescape-operator/templates/node-agent/clusterrole.yaml
+# Source: bob-daemon/templates/node-agent/clusterrole.yaml
 kind: ClusterRole
 apiVersion: rbac.authorization.k8s.io/v1
 metadata:
-  name: node-agent
+  name: bob-daemon
   annotations:
     
   labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: kubescape
-    app.kubernetes.io/component: node-agent
-    app.kubernetes.io/version: "v0.1.0-rogue85"
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-daemon
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
     app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: node-agent
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
+    app.kubernetes.io/part-of: bob
+    app: bob-daemon
+    tier: bob-control-plane
+    sbob/ignore: "true"
 rules:
 - apiGroups: [""]
   resources: ["nodes", "nodes/proxy", "services", "endpoints", "namespaces", "configmaps"]
@@ -2148,16 +1754,16 @@ rules:
 - apiGroups: ["kubescape.io"]
   resources: ["seccompprofiles"]
   verbs: ["get", "watch", "list"]
-- apiGroups: ["spdx.softwarecomposition.kubescape.io"]
-  resources: ["containerprofiles"]
+- apiGroups: ["profiles.sbob"]
+  resources: ["runtimeprofiles"]
   verbs: ["create", "get", "update", "watch", "list", "patch", "delete"]
-- apiGroups: ["spdx.softwarecomposition.kubescape.io"]
+- apiGroups: ["profiles.sbob"]
   resources: ["sbomsyfts"]
   verbs: ["create", "get", "update", "watch", "list", "patch"]
-- apiGroups: ["spdx.softwarecomposition.kubescape.io"]
+- apiGroups: ["profiles.sbob"]
   resources: ["rogueartifacts"]
   verbs: ["create", "get", "update", "watch", "list", "patch", "delete"]
-- apiGroups: ["kubescape.io"]
+- apiGroups: ["rules.sbob"]
   resources: ["runtimerulealertbindings"]
   verbs: ["list", "watch"]
 - apiGroups: ["kubescape.io"]
@@ -2169,10 +1775,10 @@ rules:
 - apiGroups: ["events.k8s.io"]
   resources: ["events"]
   verbs: ["create", "patch", "get"]
-- apiGroups: ["kubescape.io"]
+- apiGroups: ["rules.sbob"]
   resources: ["rules"]
   verbs: ["list", "watch"]
-- apiGroups: ["hostdata.kubescape.cloud"]
+- apiGroups: ["hostdata.sbob"]
   resources:
     - osreleasefiles
     - kernelversions
@@ -2186,24 +1792,24 @@ rules:
     - cniinfos
   verbs: ["create", "get", "update", "patch", "list", "watch"]
 ---
-# Source: kubescape-operator/templates/operator/clusterrole.yaml
+# Source: bob-daemon/templates/operator/clusterrole.yaml
 kind: ClusterRole
 apiVersion: rbac.authorization.k8s.io/v1
 metadata:
-  name: operator
+  name: bob-operator
   annotations:
     
   labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: kubescape
-    app.kubernetes.io/component: operator
-    app.kubernetes.io/version: "v0.1.0-rogue85"
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-operator
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
     app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: operator
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
+    app.kubernetes.io/part-of: bob
+    app: bob-operator
+    tier: bob-control-plane
+    sbob/ignore: "true"
 rules:
   - apiGroups: [""]
     resources: ["pods", "nodes", "namespaces", "configmaps", "services"]
@@ -2220,10 +1826,13 @@ rules:
   - apiGroups: ["apps"]
     resources: ["deployments", "daemonsets", "statefulsets", "replicasets"]
     verbs: ["get", "watch", "list"]
-  - apiGroups: ["spdx.softwarecomposition.kubescape.io"]
-    resources: ["vulnerabilitymanifests", "vulnerabilitymanifestsummaries", "workloadconfigurationscans", "workloadconfigurationscansummaries", "openvulnerabilityexchangecontainers", "containerprofiles", "sbomsyfts"]
+  - apiGroups: ["profiles.sbob"]
+    resources: ["sbomsyfts"]
     verbs: ["get", "watch", "list", "delete"]
-  - apiGroups: ["kubescape.io"]
+  - apiGroups: ["profiles.sbob"]
+    resources: ["runtimeprofiles"]
+    verbs: ["get", "watch", "list", "delete"]
+  - apiGroups: ["rules.sbob"]
     resources: ["runtimerulealertbindings", "rules"]
     verbs: ["list", "watch", "get"]
   - apiGroups: ["kubescape.io"]
@@ -2236,28 +1845,54 @@ rules:
     resources: ["operatorcommands/status"]
     verbs: ["get", "watch", "list", "update", "patch"]
 ---
-# Source: kubescape-operator/templates/storage/clusterrole.yaml
+# Source: bob-daemon/templates/storage/certgen/clusterrole.yaml
 kind: ClusterRole
 apiVersion: rbac.authorization.k8s.io/v1
 metadata:
-  name: storage
+  name: bob-keeper-certgen-{{ .Values.namespaces.honey }}
   annotations:
     
   labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: kubescape
-    app.kubernetes.io/component: storage
-    app.kubernetes.io/version: "v0.1.0-rogue85"
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-keeper
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
     app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: storage
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
+    app.kubernetes.io/part-of: bob
+    app: bob-keeper
+    tier: bob-control-plane
+    sbob/ignore: "true"
+rules:
+  - apiGroups: ["apiregistration.k8s.io"]
+    resources: ["apiservices"]
+    verbs: ["get", "patch"]
+---
+# Source: bob-daemon/templates/storage/clusterrole.yaml
+kind: ClusterRole
+apiVersion: rbac.authorization.k8s.io/v1
+metadata:
+  name: bob-keeper
+  annotations:
+    
+  labels:
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-keeper
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: bob
+    app: bob-keeper
+    tier: bob-control-plane
+    sbob/ignore: "true"
 rules:
 - apiGroups: [""]
   resources: ["namespaces", "pods", "services"]
   verbs: [ "get", "watch", "list" ]
+- apiGroups: [""]
+  resources: ["nodes"]
+  verbs: [ "get", "list" ]
 - apiGroups: [ "admissionregistration.k8s.io" ]
   resources: [ "mutatingwebhookconfigurations", "validatingwebhookconfigurations" ]
   verbs: [ "get", "watch", "list" ]
@@ -2271,133 +1906,160 @@ rules:
   resources: ["prioritylevelconfigurations", "flowschemas"]
   verbs: ["get", "watch", "list"]
 ---
-# Source: kubescape-operator/templates/node-agent/clusterrolebinding.yaml
+# Source: bob-daemon/templates/node-agent/clusterrolebinding.yaml
 kind: ClusterRoleBinding
 apiVersion: rbac.authorization.k8s.io/v1
 metadata:
-  name: node-agent
+  name: bob-daemon
   annotations:
     
   labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: kubescape
-    app.kubernetes.io/component: node-agent
-    app.kubernetes.io/version: "v0.1.0-rogue85"
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-daemon
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
     app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: node-agent
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
+    app.kubernetes.io/part-of: bob
+    app: bob-daemon
+    tier: bob-control-plane
+    sbob/ignore: "true"
 subjects:
 - kind: ServiceAccount
-  name: node-agent
+  name: bob-daemon
   namespace: {{ .Values.namespaces.honey }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: node-agent
+  name: bob-daemon
 ---
-# Source: kubescape-operator/templates/operator/clusterrolebinding.yaml
+# Source: bob-daemon/templates/operator/clusterrolebinding.yaml
 kind: ClusterRoleBinding
 apiVersion: rbac.authorization.k8s.io/v1
 metadata:
-  name: operator
+  name: bob-operator
   annotations:
     
   labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: kubescape
-    app.kubernetes.io/component: operator
-    app.kubernetes.io/version: "v0.1.0-rogue85"
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-operator
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
     app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: operator
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
+    app.kubernetes.io/part-of: bob
+    app: bob-operator
+    tier: bob-control-plane
+    sbob/ignore: "true"
 subjects:
 - kind: ServiceAccount
-  name: operator
+  name: bob-operator
   namespace: {{ .Values.namespaces.honey }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: operator
+  name: bob-operator
 ---
-# Source: kubescape-operator/templates/storage/clusterrolebinding.yaml
-apiVersion: rbac.authorization.k8s.io/v1
+# Source: bob-daemon/templates/storage/certgen/clusterrolebinding.yaml
 kind: ClusterRoleBinding
+apiVersion: rbac.authorization.k8s.io/v1
 metadata:
-  name: "storage:system:auth-delegator"
+  name: bob-keeper-certgen-{{ .Values.namespaces.honey }}
   annotations:
     
   labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: kubescape
-    app.kubernetes.io/component: storage
-    app.kubernetes.io/version: "v0.1.0-rogue85"
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-keeper
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
     app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: storage
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
+    app.kubernetes.io/part-of: bob
+    app: bob-keeper
+    tier: bob-control-plane
+    sbob/ignore: "true"
+subjects:
+- kind: ServiceAccount
+  name: bob-keeper
+  namespace: {{ .Values.namespaces.honey }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: bob-keeper-certgen-{{ .Values.namespaces.honey }}
+---
+# Source: bob-daemon/templates/storage/clusterrolebinding.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: "bob-keeper:system:auth-delegator"
+  annotations:
+    
+  labels:
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-keeper
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: bob
+    app: bob-keeper
+    tier: bob-control-plane
+    sbob/ignore: "true"
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
   name: system:auth-delegator
 subjects:
 - kind: ServiceAccount
-  name: storage
+  name: bob-keeper
   namespace: {{ .Values.namespaces.honey }}
 ---
-# Source: kubescape-operator/templates/storage/clusterrolebinding.yaml
+# Source: bob-daemon/templates/storage/clusterrolebinding.yaml
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
-  name: storage
+  name: bob-keeper
   annotations:
     
   labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: kubescape
-    app.kubernetes.io/component: storage
-    app.kubernetes.io/version: "v0.1.0-rogue85"
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-keeper
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
     app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: storage
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
+    app.kubernetes.io/part-of: bob
+    app: bob-keeper
+    tier: bob-control-plane
+    sbob/ignore: "true"
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: storage
+  name: bob-keeper
 subjects:
   - kind: ServiceAccount
-    name: storage
+    name: bob-keeper
     namespace: {{ .Values.namespaces.honey }}
 ---
-# Source: kubescape-operator/templates/operator/role.yaml
+# Source: bob-daemon/templates/operator/role.yaml
 kind: Role
 apiVersion: rbac.authorization.k8s.io/v1
 metadata:
-  name: operator
+  name: bob-operator
   namespace: {{ .Values.namespaces.honey }}
   annotations:
     
   labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: kubescape
-    app.kubernetes.io/component: operator
-    app.kubernetes.io/version: "v0.1.0-rogue85"
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-operator
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
     app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: operator
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
+    app.kubernetes.io/part-of: bob
+    app: bob-operator
+    tier: bob-control-plane
+    sbob/ignore: "true"
 rules:
   - apiGroups: [""]
     resources: ["configmaps", "secrets"]
@@ -2406,53 +2068,105 @@ rules:
     resources: ["cronjobs"]
     verbs: ["create", "get", "update", "watch", "list", "patch", "delete"]
 ---
-# Source: kubescape-operator/templates/operator/rolebinding.yaml
-kind: RoleBinding
+# Source: bob-daemon/templates/storage/certgen/role.yaml
+kind: Role
 apiVersion: rbac.authorization.k8s.io/v1
 metadata:
-  name: operator
+  name: bob-keeper-certgen
   namespace: {{ .Values.namespaces.honey }}
   annotations:
     
   labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: kubescape
-    app.kubernetes.io/component: operator
-    app.kubernetes.io/version: "v0.1.0-rogue85"
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-keeper
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
     app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: operator
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
+    app.kubernetes.io/part-of: bob
+    app: bob-keeper
+    tier: bob-control-plane
+    sbob/ignore: "true"
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "create"]
+---
+# Source: bob-daemon/templates/operator/rolebinding.yaml
+kind: RoleBinding
+apiVersion: rbac.authorization.k8s.io/v1
+metadata:
+  name: bob-operator
+  namespace: {{ .Values.namespaces.honey }}
+  annotations:
+    
+  labels:
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-operator
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: bob
+    app: bob-operator
+    tier: bob-control-plane
+    sbob/ignore: "true"
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
-  name: operator
+  name: bob-operator
 subjects:
 - kind: ServiceAccount
-  name: operator
+  name: bob-operator
   namespace: {{ .Values.namespaces.honey }}
 ---
-# Source: kubescape-operator/templates/storage/rolebinding.yaml
+# Source: bob-daemon/templates/storage/certgen/rolebinding.yaml
+kind: RoleBinding
+apiVersion: rbac.authorization.k8s.io/v1
+metadata:
+  name: bob-keeper-certgen
+  namespace: {{ .Values.namespaces.honey }}
+  annotations:
+    
+  labels:
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-keeper
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: bob
+    app: bob-keeper
+    tier: bob-control-plane
+    sbob/ignore: "true"
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: bob-keeper-certgen
+subjects:
+- kind: ServiceAccount
+  name: bob-keeper
+  namespace: {{ .Values.namespaces.honey }}
+---
+# Source: bob-daemon/templates/storage/rolebinding.yaml
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: "storage-auth-reader"
+  name: "bob-keeper-auth-reader"
   namespace: kube-system
   annotations:
     
   labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: kubescape
-    app.kubernetes.io/component: storage
-    app.kubernetes.io/version: "v0.1.0-rogue85"
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-keeper
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
     app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: storage
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
+    app.kubernetes.io/part-of: bob
+    app: bob-keeper
+    tier: bob-control-plane
+    sbob/ignore: "true"
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
@@ -2460,96 +2174,89 @@ roleRef:
   name: "extension-apiserver-authentication-reader"
 subjects:
 - kind: ServiceAccount
-  name: storage
+  name: bob-keeper
   namespace: {{ .Values.namespaces.honey }}
 ---
-# Source: kubescape-operator/templates/node-agent/service.yaml
+# Source: bob-daemon/templates/node-agent/service.yaml
 apiVersion: v1
 kind: Service
 metadata:
-  name: node-agent
+  name: bob-daemon
   namespace: {{ .Values.namespaces.honey }}
   annotations:
     
   labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: kubescape
-    app.kubernetes.io/component: node-agent
-    app.kubernetes.io/version: "v0.1.0-rogue85"
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-daemon
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
     app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: node-agent
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
+    app.kubernetes.io/part-of: bob
+    app: bob-daemon
+    tier: bob-control-plane
+    sbob/ignore: "true"
 spec:
-  type: ClusterIP
-  sessionAffinity: None
-  ipFamilyPolicy: SingleStack
   ports:
   - name: prometheus
     port: 8080
     targetPort: 8080
     protocol: TCP
   selector:
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: kubescape
-    app.kubernetes.io/component: node-agent
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-daemon
 ---
-# Source: kubescape-operator/templates/operator/service.yaml
+# Source: bob-daemon/templates/operator/service.yaml
 apiVersion: v1
 kind: Service
 metadata:
-  name: operator
+  name: bob-operator
   namespace: {{ .Values.namespaces.honey }}
   annotations:
     
   labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: kubescape
-    app.kubernetes.io/component: operator
-    app.kubernetes.io/version: "v0.1.0-rogue85"
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-operator
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
     app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: operator
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
+    app.kubernetes.io/part-of: bob
+    app: bob-operator
+    tier: bob-control-plane
+    sbob/ignore: "true"
 spec:
-  sessionAffinity: None
-  ipFamilyPolicy: SingleStack
   type: ClusterIP
   ports:
     - port: 4002
       targetPort: 4002
       protocol: TCP
   selector:
-      app.kubernetes.io/name: kubescape-operator
-      app.kubernetes.io/instance: kubescape
-      app.kubernetes.io/component: operator
+      app.kubernetes.io/name: bob-daemon
+      app.kubernetes.io/instance: bob-daemon
+      app.kubernetes.io/component: bob-operator
 ---
-# Source: kubescape-operator/templates/storage/service.yaml
+# Source: bob-daemon/templates/storage/service.yaml
 apiVersion: v1
 kind: Service
 metadata:
-  name: storage
+  name: bob-keeper
   namespace: {{ .Values.namespaces.honey }}
   annotations:
     
   labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: kubescape
-    app.kubernetes.io/component: storage
-    app.kubernetes.io/version: "v0.1.0-rogue85"
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-keeper
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
     app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: storage
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
+    app.kubernetes.io/part-of: bob
+    app: bob-keeper
+    tier: bob-control-plane
+    sbob/ignore: "true"
 spec:
-  sessionAffinity: None
-  ipFamilyPolicy: SingleStack
   type: ClusterIP
   ports:
   - port: 443
@@ -2557,75 +2264,67 @@ spec:
     targetPort: 8443
     name: https
   selector:
-      app.kubernetes.io/name: kubescape-operator
-      app.kubernetes.io/instance: kubescape
-      app.kubernetes.io/component: storage
+      app.kubernetes.io/name: bob-daemon
+      app.kubernetes.io/instance: bob-daemon
+      app.kubernetes.io/component: bob-keeper
 ---
-# Source: kubescape-operator/templates/node-agent/daemonset.yaml
+# Source: bob-daemon/templates/node-agent/daemonset.yaml
 apiVersion: apps/v1
 kind: DaemonSet
 metadata:
-  name: node-agent
+  name: bob-daemon
   namespace: {{ .Values.namespaces.honey }}
   annotations:
     
   labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: kubescape
-    app.kubernetes.io/component: node-agent
-    app.kubernetes.io/version: "v0.1.0-rogue85"
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-daemon
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
     app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: node-agent
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
-    kubescape.io/tier: "core"
+    app.kubernetes.io/part-of: bob
+    app: bob-daemon
+    tier: bob-control-plane
+    sbob/ignore: "true"
+    sbob/tier: "core"
 spec:
   selector:
     matchLabels:
-      app.kubernetes.io/name: kubescape-operator
-      app.kubernetes.io/instance: kubescape
-      app.kubernetes.io/component: node-agent
+      app.kubernetes.io/name: bob-daemon
+      app.kubernetes.io/instance: bob-daemon
+      app.kubernetes.io/component: bob-daemon
   template:
     metadata:
       annotations:
-        
         checksum/node-agent-config: {{ include "soc.kubescape.nodeAgentConfig" . | sha256sum }}
         checksum/soc-config: {{ list .Values.namespaces.honey .Values.pixie.clusterName .Values.kubescape.mode | toJson | sha256sum }}
-        # soc bounces the DaemonSet after applying its rules, because the agent reads them
-        # at boot. GRM does not restart anything, so the equivalent is this: the pod
-        # template changes when the rule set does, and the rollout follows.
-        # learnOnlyNamespaces joins the list only when it is set, so a cluster that does not
-        # use it keeps the checksum it had: the value exists to widen what is learned, and
-        # introducing it must not bounce every agent that never asked for it.
         checksum/soc-rules: {{ $ck := list .Values.kubescape.rules .Values.kubescape.excludeNamespaces .Values.kubescape.mode }}{{ if .Values.kubescape.learnOnlyNamespaces }}{{ $ck = append $ck .Values.kubescape.learnOnlyNamespaces }}{{ end }}{{ $ck | toJson | sha256sum }}
-        checksum/cloud-secret: ab0e4b4fec4517de035559fff94b5ab87a1d51eb691d34e420b766784f0c07d3
-        checksum/cloud-config: 906dd07c0a2ed8648d18754f10a070f13f3aa3ccf2234b3ae0d3feb4d37f9382
+        
+        checksum/node-agent-config: b47cb1c1379571823314c37b037032e8a23e2608a99d3fe1d23925bad72adb2b
+        checksum/cloud-secret: 90a6b66a4cf712c6615a4e038b1b6b83d043099fbc5fc193e959b9badc4be928
+        checksum/cloud-config: 926d456e5ca1ced3bb08ae4d3d31c3de63b47b94b7940a4fd044280eb4d6ece3
       labels:
-        app.kubernetes.io/name: kubescape-operator
-        app.kubernetes.io/instance: kubescape
-        app.kubernetes.io/component: node-agent
+        app.kubernetes.io/name: bob-daemon
+        app.kubernetes.io/instance: bob-daemon
+        app.kubernetes.io/component: bob-daemon
         app.kubernetes.io/managed-by: Helm
-        app.kubernetes.io/part-of: kubescape
-        app: node-agent
-        tier: ks-control-plane
-        kubescape.io/ignore: "true"
-        kubescape.io/tier: "core"
+        app.kubernetes.io/part-of: bob
+        app: bob-daemon
+        tier: bob-control-plane
+        sbob/ignore: "true"
+        sbob/tier: "core"
     spec:
       securityContext:
         appArmorProfile:
           type: Unconfined
       imagePullSecrets:
       - name: duckling-pull
-      priorityClassName: kubescape-critical
-      serviceAccountName: node-agent
+      priorityClassName: bob-critical
+      serviceAccountName: bob-daemon
       automountServiceAccountToken: true
       hostPID: true
       volumes:
-      - name: direct-jwt
-        secret:
-          secretName: node-agent-direct-jwt-pub
       
       - hostPath:
           path: /
@@ -2662,53 +2361,41 @@ spec:
           path: /
           type: Directory
         name: host-filesystem
-      - emptyDir: {}
-        name: clamdb
-      - emptyDir: {}
-        name: clamrun
-      - configMap:
-          items:
-          - key: clamd.conf
-            path: clamd.conf
-          - key: freshclam.conf
-            path: freshclam.conf
-          name: clamav
-        name: etc
+      - name: direct-jwt
+        secret:
+          secretName: node-agent-direct-jwt-pub
       - name: cloud-secret
         secret:
           secretName: cloud-secret
-      - name: ks-cloud-config
+      - name: bob-cloud-config
         configMap:
-          name: ks-cloud-config
+          name: bob-cloud-config
           items:
             - key: "clusterData"
               path: "clusterData.json"
       - name: config
         configMap:
-          name: node-agent
+          name: bob-daemon
           items:
             - key: "config.json"
               path: "config.json"
       - name: bundle-policy
         configMap:
-          name: node-agent-bundle-policy
+          name: bob-daemon-bundle-policy
       containers:
       
       
       
-      
-      
-      - name: node-agent
+      - name: bob-daemon
         image: {{ .Values.images.nodeAgent | quote }}
+        imagePullPolicy: IfNotPresent
         ports:
           - name: direct-alerts
             containerPort: 50405
             hostPort: 50405
             protocol: TCP
-        imagePullPolicy: IfNotPresent
         livenessProbe:
-          httpGet:
-            path: /livez
+          tcpSocket:
             port: 7888
           periodSeconds: 10
           timeoutSeconds: 5
@@ -2765,6 +2452,8 @@ spec:
             valueFrom:
               fieldRef:
                 fieldPath: spec.nodeName
+          - name: ENABLE_PROFILER
+            value: "1"
         securityContext:
           runAsUser: 0
           privileged: false
@@ -2780,10 +2469,10 @@ spec:
           seLinuxOptions:
             type: spc_t
         volumeMounts:
-          - name: direct-jwt
-            mountPath: /etc/node-agent-direct
-            readOnly: true
           
+          - name: direct-jwt
+            mountPath: /etc/bob-daemon-direct
+            readOnly: true
           - mountPath: /host
             name: host
             readOnly: true
@@ -2811,12 +2500,10 @@ spec:
           - mountPath: /boot
             name: boot
             readOnly: true
-          - mountPath: /clamav
-            name: clamrun
           - name: cloud-secret
             mountPath: /etc/credentials
             readOnly: true
-          - name: ks-cloud-config
+          - name: bob-cloud-config
             mountPath: /etc/config/clusterData.json
             readOnly: true
             subPath: "clusterData.json"
@@ -2842,26 +2529,26 @@ spec:
                 - linux
       tolerations:
 ---
-# Source: kubescape-operator/templates/operator/deployment.yaml
+# Source: bob-daemon/templates/operator/deployment.yaml
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: operator
+  name: bob-operator
   namespace: {{ .Values.namespaces.honey }}
   annotations:
     
   labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: kubescape
-    app.kubernetes.io/component: operator
-    app.kubernetes.io/version: "v0.1.0-rogue85"
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-operator
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
     app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: operator
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
-    kubescape.io/tier: "core"
+    app.kubernetes.io/part-of: bob
+    app: bob-operator
+    tier: bob-control-plane
+    sbob/ignore: "true"
+    sbob/tier: "core"
 spec:
   replicas: 1
   revisionHistoryLimit: 2
@@ -2872,29 +2559,27 @@ spec:
     type: RollingUpdate
   selector:
     matchLabels:
-      app.kubernetes.io/name: kubescape-operator
-      app.kubernetes.io/instance: kubescape
-      app.kubernetes.io/component: operator
+      app.kubernetes.io/name: bob-daemon
+      app.kubernetes.io/instance: bob-daemon
+      app.kubernetes.io/component: bob-operator
   template:
     metadata:
       annotations:
         
-        checksum/operator-config: f0b3ba844ea275a79f949a74fc85242cc15caa4d62d4f4c7db1872fe30a5e49d
-        checksum/soc-config: {{ list (include "soc.kubescape.excludeNamespaces" .) .Values.namespaces.honey .Values.pixie.clusterName .Values.server | toJson | sha256sum }}
-        checksum/cloud-secret: ab0e4b4fec4517de035559fff94b5ab87a1d51eb691d34e420b766784f0c07d3
-        checksum/cloud-config: 906dd07c0a2ed8648d18754f10a070f13f3aa3ccf2234b3ae0d3feb4d37f9382
-        checksum/capabilities-config: 6110d5980865882b1f344901fed14bd5b02ba6e390361956d21319042c1b2428
-        checksum/matching-rules-config: 242f07612458ddafb3bdd310e90d70bb85d231277a61ec4daefbd98bd2f4bcee
+        checksum/operator-config: ef276ca3e96314fef08f8177aaf0d85068fae0ddac36938d48d7d57459e9a1f9
+        checksum/cloud-secret: 90a6b66a4cf712c6615a4e038b1b6b83d043099fbc5fc193e959b9badc4be928
+        checksum/cloud-config: 926d456e5ca1ced3bb08ae4d3d31c3de63b47b94b7940a4fd044280eb4d6ece3
+        checksum/capabilities-config: ae942efbf556e875d06b652ca95e2a9dfef8444b6581d6de72706710cc08b7ea
       labels:
-        app.kubernetes.io/name: kubescape-operator
-        app.kubernetes.io/instance: kubescape
-        app.kubernetes.io/component: operator
+        app.kubernetes.io/name: bob-daemon
+        app.kubernetes.io/instance: bob-daemon
+        app.kubernetes.io/component: bob-operator
         app.kubernetes.io/managed-by: Helm
-        app.kubernetes.io/part-of: kubescape
-        app: operator
-        tier: ks-control-plane
-        kubescape.io/ignore: "true"
-        kubescape.io/tier: "core"
+        app.kubernetes.io/part-of: bob
+        app: bob-operator
+        tier: bob-control-plane
+        sbob/ignore: "true"
+        sbob/tier: "core"
     spec:
       imagePullSecrets:
       - name: duckling-pull
@@ -2904,7 +2589,7 @@ spec:
         runAsUser: 65532
         fsGroup: 65532
       containers:
-        - name: operator
+        - name: bob-operator
           image: {{ .Values.images.kubescapeOperator | quote }}
           imagePullPolicy: IfNotPresent
           securityContext:
@@ -2946,7 +2631,7 @@ spec:
                 fieldRef:
                   fieldPath: spec.nodeName
             - name: HELM_RELEASE
-              value: kubescape-operator
+              value: bob-daemon
             - name: GOMEMLIMIT
               valueFrom:
                 resourceFieldRef:
@@ -2962,18 +2647,14 @@ spec:
               readOnly: true
             - name: tmp-dir
               mountPath: /tmp
-            - name: ks-cloud-config
+            - name: bob-cloud-config
               mountPath: /etc/config/clusterData.json
               readOnly: true
               subPath: "clusterData.json"
-            - name: ks-capabilities
+            - name: bob-capabilities
               mountPath: /etc/config/capabilities.json
               readOnly: true
               subPath: "capabilities.json"
-            - name: cs-matching-rules
-              mountPath: /etc/config/matchingRules.json
-              readOnly: true
-              subPath: "matchingRules.json"
             - name: config
               mountPath: /etc/config/config.json
               readOnly: true
@@ -2984,57 +2665,51 @@ spec:
             secretName: cloud-secret
         - name: tmp-dir
           emptyDir: {}
-        - name: ks-cloud-config
+        - name: bob-cloud-config
           configMap:
-            name: ks-cloud-config
+            name: bob-cloud-config
             items:
             - key: "clusterData"
               path: "clusterData.json"
-        - name: ks-capabilities
+        - name: bob-capabilities
           configMap:
-            name: ks-capabilities
+            name: bob-capabilities
             items:
               - key: "capabilities"
                 path: "capabilities.json"
         - name: config
           configMap:
-            name: operator
+            name: bob-operator
             items:
             - key: "config.json"
               path: "config.json"
-        - name: cs-matching-rules
-          configMap:
-            name: cs-matching-rules
-            items:
-              - key: "matchingRules.json"
-                path: "matchingRules.json"
-      serviceAccountName: operator
+      serviceAccountName: bob-operator
       automountServiceAccountToken: true
       nodeSelector:
         kubernetes.io/os: linux
       affinity:
       tolerations:
 ---
-# Source: kubescape-operator/templates/storage/deployment.yaml
+# Source: bob-daemon/templates/storage/deployment.yaml
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: storage
+  name: bob-keeper
   namespace: {{ .Values.namespaces.honey }}
   annotations:
     
   labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: kubescape
-    app.kubernetes.io/component: storage
-    app.kubernetes.io/version: "v0.1.0-rogue85"
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-keeper
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
     app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: storage
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
-    kubescape.io/tier: "core"
+    app.kubernetes.io/part-of: bob
+    app: bob-keeper
+    tier: bob-control-plane
+    sbob/ignore: "true"
+    sbob/tier: "core"
 spec:
   replicas: 1
   revisionHistoryLimit: 2
@@ -3042,30 +2717,29 @@ spec:
     type: Recreate
   selector:
     matchLabels:
-      app.kubernetes.io/name: kubescape-operator
-      app.kubernetes.io/instance: kubescape
-      app.kubernetes.io/component: storage
+      app.kubernetes.io/name: bob-daemon
+      app.kubernetes.io/instance: bob-daemon
+      app.kubernetes.io/component: bob-keeper
   template:
     metadata:
       annotations:
-        checksum/storage-config: 8d4cd9aa44c0ce7adfee58fc92b6e0c84398821383bc8e44e82a45ed117d0a8a
-        checksum/storage-certgen-scripts: c1645425589b351f104bda613e32e029df03a11dc821b2916a1c2b6779c85729
-        checksum/soc-config: {{ list .Values.namespaces.honey .Values.pixie.clusterName | toJson | sha256sum }}
-        checksum/cloud-config: 906dd07c0a2ed8648d18754f10a070f13f3aa3ccf2234b3ae0d3feb4d37f9382
+        checksum/storage-config: 0c60354b0da56178047337c5fd8d08015ffad8f852612c62adae903426edcf12
+        checksum/cloud-config: 926d456e5ca1ced3bb08ae4d3d31c3de63b47b94b7940a4fd044280eb4d6ece3
+        checksum/storage-certgen-scripts: 40026ca8e03fbdedb8c3292b94030b7819900af7f960d37dde37ff5ac6d4ce49
       labels:
-        app.kubernetes.io/name: kubescape-operator
-        app.kubernetes.io/instance: kubescape
-        app.kubernetes.io/component: storage
+        app.kubernetes.io/name: bob-daemon
+        app.kubernetes.io/instance: bob-daemon
+        app.kubernetes.io/component: bob-keeper
         app.kubernetes.io/managed-by: Helm
-        app.kubernetes.io/part-of: kubescape
-        app: storage
-        tier: ks-control-plane
-        kubescape.io/ignore: "true"
-        kubescape.io/tier: "core"
+        app.kubernetes.io/part-of: bob
+        app: bob-keeper
+        tier: bob-control-plane
+        sbob/ignore: "true"
+        sbob/tier: "core"
     spec:
       imagePullSecrets:
       - name: duckling-pull
-      serviceAccountName: storage
+      serviceAccountName: bob-keeper
       securityContext:
         seccompProfile:
           type: RuntimeDefault
@@ -3087,9 +2761,9 @@ spec:
             - --namespace
             - {{ .Values.namespaces.honey }}
             - --secret-name
-            - storage-tls-init
+            - bob-keeper-tls-init
             - --host
-            - storage,storage.{{ .Values.namespaces.honey }}.svc
+            - bob-keeper,bob-keeper.{{ .Values.namespaces.honey }}.svc
             - --out-dir
             - /etc/storage-ca-certificates
             - --ca-name
@@ -3102,9 +2776,9 @@ spec:
             - name: storage-certgen-scripts
               mountPath: /scripts
               readOnly: true
-            - name: "ca-certificates"
+            - name: ca-certificates
               mountPath: /etc/storage-ca-certificates
-        - name: certgen-patch
+        - name: certgen-patch-profiles
           image: {{ .Values.images.certgenKubectl | quote }}
           imagePullPolicy: IfNotPresent
           securityContext:
@@ -3119,13 +2793,13 @@ spec:
             - --namespace
             - {{ .Values.namespaces.honey }}
             - --secret-name
-            - storage-tls-init
+            - bob-keeper-tls-init
             - --ca-name
             - ca.crt
             - --resource-type
             - apiservice
             - --resource-name
-            - v1beta1.spdx.softwarecomposition.kubescape.io
+            - v1beta1.profiles.sbob
             - --retries
             - "60"
             - --retry-interval
@@ -3135,7 +2809,7 @@ spec:
               mountPath: /scripts
               readOnly: true
       containers:
-      - name: apiserver
+      - name: bob-keeper
         image: {{ .Values.images.kubescapeStorage | quote }}
         imagePullPolicy: IfNotPresent
         securityContext:
@@ -3164,10 +2838,12 @@ spec:
             value: "info"
           - name: KS_LOGGER_NAME
             value: "zap"
+          - name: ENABLE_PROFILER
+            value: "1"
         volumeMounts:
           - name: "data"
             mountPath: "/data"
-          - name: ks-cloud-config
+          - name: bob-cloud-config
             mountPath: /etc/config/clusterData.json
             readOnly: true
             subPath: "clusterData.json"
@@ -3193,16 +2869,16 @@ spec:
       volumes:
         - name: "data"
           persistentVolumeClaim:
-            claimName: kubescape-storage
-        - name: ks-cloud-config
+            claimName: bob-keeper
+        - name: bob-cloud-config
           configMap:
-            name: ks-cloud-config
+            name: bob-cloud-config
             items:
             - key: "clusterData"
               path: "clusterData.json"
         - name: config
           configMap:
-            name: storage
+            name: bob-keeper
             items:
               - key: "config.json"
                 path: "config.json"
@@ -3210,389 +2886,78 @@ spec:
           emptyDir: {}
         - name: storage-certgen-scripts
           configMap:
-            name: storage-certgen-scripts-1c799911
+            name: bob-keeper-certgen-scripts-1c799911
             defaultMode: 0755
 ---
-# Source: kubescape-operator/templates/storage/apiservice.yaml
+# Source: bob-daemon/templates/storage/apiservice.yaml
 apiVersion: apiregistration.k8s.io/v1
 kind: APIService
 metadata:
-  name: v1beta1.spdx.softwarecomposition.kubescape.io
+  name: v1beta1.profiles.sbob
   annotations:
-    # certgen-patch writes the caBundle at runtime from the Secret it mints in-cluster. GRM
-    # re-applies the declared spec every reconcile, and the declared spec has no caBundle, so
-    # without this it would wipe the patch on every reconcile and the aggregated API would
-    # stop being trusted. ignore=true: create once, never update. Same reason the PVC has it.
-    resources.gardener.cloud/ignore: "true"
+    
   labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: kubescape
-    app.kubernetes.io/component: storage
-    app.kubernetes.io/version: "v0.1.0-rogue85"
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-keeper
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
     app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: storage
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
+    app.kubernetes.io/part-of: bob
+    app: bob-keeper
+    tier: bob-control-plane
+    sbob/ignore: "true"
 spec:
-  group: "spdx.softwarecomposition.kubescape.io"
+  group: "profiles.sbob"
   groupPriorityMinimum: 1000
   versionPriority: 15
   version: "v1beta1"
   service:
-    name: storage
+    name: bob-keeper
     namespace: {{ .Values.namespaces.honey }}
 ---
-# Source: kubescape-operator/templates/node-agent/servicemonitor.yaml
+# Source: bob-daemon/templates/node-agent/servicemonitor.yaml
 # If prometheus enabled, add prometheus exporter
 ---
-# Source: kubescape-operator/templates/storage/certgen/configmap.yaml
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: storage-certgen-scripts-1c799911
-  namespace: {{ .Values.namespaces.honey }}
-  annotations:
-    
-  labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: ks
-    app.kubernetes.io/component: storage
-    app.kubernetes.io/version: "v0.1.0-rogue85"
-    app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: storage
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
-immutable: true
-data:
-  certgen-create.sh: |
-    #!/usr/bin/env bash
-    set -euo pipefail
-    
-    NAMESPACE=""
-    SECRET_NAME=""
-    HOSTS=""
-    OUT_DIR=""
-    CA_NAME="ca"
-    CERT_NAME="cert"
-    KEY_NAME="key"
-    DAYS="36500"
-    
-    usage() {
-      cat >&2 <<EOF
-    Usage: certgen-create.sh [flags]
-      -n, --namespace      Namespace for the secret (required)
-      -s, --secret-name    Name of the secret to read/create (required)
-      -H, --host           Comma-separated DNS SANs for the leaf cert (required)
-      -o, --out-dir        Directory to write the leaf cert/key into (required)
-          --ca-name        Key in the secret for the CA cert (default: ca)
-          --cert-name      Key in the secret for the leaf cert (default: cert)
-          --key-name       Key in the secret for the leaf key (default: key)
-          --days           Validity in days (default: 36500 ~= 100y)
-    EOF
-      exit 2
-    }
-    
-    while [[ $# -gt 0 ]]; do
-      case "$1" in
-        -n|--namespace)   NAMESPACE="$2";   shift 2;;
-        -s|--secret-name) SECRET_NAME="$2"; shift 2;;
-        -H|--host)        HOSTS="$2";       shift 2;;
-        -o|--out-dir)     OUT_DIR="$2";     shift 2;;
-        --ca-name)        CA_NAME="$2";     shift 2;;
-        --cert-name)      CERT_NAME="$2";   shift 2;;
-        --key-name)       KEY_NAME="$2";    shift 2;;
-        --days)           DAYS="$2";        shift 2;;
-        -h|--help)        usage;;
-        *) echo "unknown flag: $1" >&2; usage;;
-      esac
-    done
-    
-    [[ -n "$NAMESPACE"   ]] || { echo "--namespace required"   >&2; usage; }
-    [[ -n "$SECRET_NAME" ]] || { echo "--secret-name required" >&2; usage; }
-    [[ -n "$HOSTS"       ]] || { echo "--host required"        >&2; usage; }
-    [[ -n "$OUT_DIR"     ]] || { echo "--out-dir required"     >&2; usage; }
-    
-    mkdir -p "$OUT_DIR"
-    
-    # --- path 1: secret already exists -> just materialize cert / key ---
-    if SECRET_JSON="$(kubectl -n "$NAMESPACE" get secret "$SECRET_NAME" -o json 2>/dev/null)"; then
-      echo "secret $NAMESPACE/$SECRET_NAME exists, reusing"
-      echo "$SECRET_JSON" | jq -er --arg k "$CERT_NAME" '.data[$k] // empty' | base64 -d > "$OUT_DIR/$CERT_NAME"
-      echo "$SECRET_JSON" | jq -er --arg k "$KEY_NAME"  '.data[$k] // empty' | base64 -d > "$OUT_DIR/$KEY_NAME"
-      [[ -s "$OUT_DIR/$CERT_NAME" && -s "$OUT_DIR/$KEY_NAME" ]] || { echo "secret missing $CERT_NAME/$KEY_NAME" >&2; exit 1; }
-      exit 0
-    fi
-    
-    # --- path 2: generate CA + leaf, save locally and to a new secret ---
-    echo "secret $NAMESPACE/$SECRET_NAME not found, generating"
-    
-    TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
-    
-    # Build SANs from the comma-separated host list (DNS only).
-    SAN=""; i=0
-    IFS=',' read -ra HOST_ARR <<< "$HOSTS"
-    for h in "${HOST_ARR[@]}"; do
-      i=$((i+1))
-      SAN+="DNS.${i} = ${h}"$'\n'
-    done
-    
-    cat > "$TMP/leaf.cnf" <<EOF
-    [req]
-    distinguished_name = dn
-    req_extensions     = v3
-    prompt             = no
-    [dn]
-    CN = ${HOST_ARR[0]}
-    [v3]
-    subjectAltName = @san
-    keyUsage = digitalSignature, keyEncipherment
-    extendedKeyUsage = serverAuth
-    [san]
-    ${SAN}
-    EOF
-    
-    # CA
-    openssl ecparam -name prime256v1 -genkey -noout -out "$TMP/ca.key"
-    openssl req -x509 -new -key "$TMP/ca.key" -days "$DAYS" -subj "/O=certgen-ca" -out "$TMP/ca.crt"
-    
-    # Leaf
-    openssl ecparam -name prime256v1 -genkey -noout -out "$TMP/tls.key"
-    openssl req -new -key "$TMP/tls.key" -config "$TMP/leaf.cnf" -out "$TMP/tls.csr"
-    openssl x509 -req -in "$TMP/tls.csr" -CA "$TMP/ca.crt" -CAkey "$TMP/ca.key" -CAcreateserial \
-      -days "$DAYS" -extensions v3 -extfile "$TMP/leaf.cnf" -out "$TMP/tls.crt"
-    
-    # Local copy for the pod (filenames mirror the secret keys).
-    cp "$TMP/tls.crt" "$OUT_DIR/$CERT_NAME"
-    cp "$TMP/tls.key" "$OUT_DIR/$KEY_NAME"
-    
-    # Persist to a new secret so subsequent pod restarts and the patch step can reuse it.
-    kubectl -n "$NAMESPACE" create secret generic "$SECRET_NAME" \
-      --from-file="${CA_NAME}=$TMP/ca.crt" \
-      --from-file="${CERT_NAME}=$TMP/tls.crt" \
-      --from-file="${KEY_NAME}=$TMP/tls.key"
-    
-  certgen-patch.sh: |
-    #!/usr/bin/env bash
-    set -euo pipefail
-    
-    NAMESPACE=""
-    SECRET_NAME=""
-    CA_NAME="ca"
-    RESOURCE_TYPE=""
-    RESOURCE_NAME=""
-    RETRIES="60"
-    RETRY_INTERVAL="5"
-    
-    usage() {
-      cat >&2 <<EOF
-    Usage: certgen-patch.sh [flags]
-      -n, --namespace        Namespace of the secret (required)
-      -s, --secret-name      Name of the secret holding the CA (required)
-      -c, --ca-name          Key inside the secret holding the CA cert (default: ca)
-      -t, --resource-type    Resource to patch: apiservice | vwc (required)
-      -r, --resource-name    Name of the resource to patch (required)
-          --retries          Max patch attempts (default: 60)
-          --retry-interval   Seconds between attempts (default: 5)
-    EOF
-      exit 2
-    }
-    
-    while [[ $# -gt 0 ]]; do
-      case "$1" in
-        -n|--namespace)      NAMESPACE="$2";      shift 2;;
-        -s|--secret-name)    SECRET_NAME="$2";    shift 2;;
-        -c|--ca-name)        CA_NAME="$2";        shift 2;;
-        -t|--resource-type)  RESOURCE_TYPE="$2";  shift 2;;
-        -r|--resource-name)  RESOURCE_NAME="$2";  shift 2;;
-        --retries)           RETRIES="$2";        shift 2;;
-        --retry-interval)    RETRY_INTERVAL="$2"; shift 2;;
-        -h|--help)           usage;;
-        *) echo "unknown flag: $1" >&2; usage;;
-      esac
-    done
-    
-    [[ -n "$NAMESPACE"     ]] || { echo "--namespace required"     >&2; usage; }
-    [[ -n "$SECRET_NAME"   ]] || { echo "--secret-name required"   >&2; usage; }
-    [[ -n "$RESOURCE_TYPE" ]] || { echo "--resource-type required" >&2; usage; }
-    [[ -n "$RESOURCE_NAME" ]] || { echo "--resource-name required" >&2; usage; }
-    
-    case "$RESOURCE_TYPE" in
-      apiservice|vwc) ;;
-      *) echo "--resource-type must be 'apiservice' or 'vwc', got '$RESOURCE_TYPE'" >&2; exit 2;;
-    esac
-    
-    CA_BUNDLE="$(kubectl -n "$NAMESPACE" get secret "$SECRET_NAME" -o json | jq -er --arg k "$CA_NAME" '.data[$k] // empty')"
-    [[ -n "$CA_BUNDLE" ]] || { echo "no '$CA_NAME' key in secret $NAMESPACE/$SECRET_NAME" >&2; exit 1; }
-    
-    patch_once() {
-      case "$RESOURCE_TYPE" in
-        apiservice)
-          kubectl patch apiservice "$RESOURCE_NAME" --type=merge \
-            -p "{\"spec\":{\"caBundle\":\"$CA_BUNDLE\",\"insecureSkipTLSVerify\":false}}"
-          ;;
-        vwc)
-          kubectl patch validatingwebhookconfiguration "$RESOURCE_NAME" --type=json \
-            -p "[{\"op\":\"add\",\"path\":\"/webhooks/0/clientConfig/caBundle\",\"value\":\"$CA_BUNDLE\"}]"
-          ;;
-      esac
-    }
-    
-    for i in $(seq 1 "$RETRIES"); do
-      if patch_once; then
-        exit 0
-      fi
-      echo "patch attempt $i/$RETRIES failed, retrying in ${RETRY_INTERVAL}s" >&2
-      sleep "$RETRY_INTERVAL"
-    done
-    
-    echo "patch failed after $RETRIES attempts" >&2
-    exit 1
----
-# Source: kubescape-operator/templates/storage/certgen/clusterrole.yaml
-kind: ClusterRole
-apiVersion: rbac.authorization.k8s.io/v1
-metadata:
-  name: storage-certgen
-  annotations:
-    
-  labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: ks
-    app.kubernetes.io/component: storage
-    app.kubernetes.io/version: "v0.1.0-rogue85"
-    app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: storage
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
-rules:
-  - apiGroups: ["apiregistration.k8s.io"]
-    resources: ["apiservices"]
-    verbs: ["get", "patch"]
----
-# Source: kubescape-operator/templates/storage/certgen/clusterrolebinding.yaml
-kind: ClusterRoleBinding
-apiVersion: rbac.authorization.k8s.io/v1
-metadata:
-  name: storage-certgen
-  annotations:
-    
-  labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: ks
-    app.kubernetes.io/component: storage
-    app.kubernetes.io/version: "v0.1.0-rogue85"
-    app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: storage
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
-subjects:
-- kind: ServiceAccount
-  name: storage
-  namespace: {{ .Values.namespaces.honey }}
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
-  name: storage-certgen
----
-# Source: kubescape-operator/templates/storage/certgen/role.yaml
-kind: Role
-apiVersion: rbac.authorization.k8s.io/v1
-metadata:
-  name: storage-certgen
-  namespace: {{ .Values.namespaces.honey }}
-  annotations:
-    
-  labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: ks
-    app.kubernetes.io/component: storage
-    app.kubernetes.io/version: "v0.1.0-rogue85"
-    app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: storage
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
-rules:
-  - apiGroups: [""]
-    resources: ["secrets"]
-    verbs: ["get", "create"]
----
-# Source: kubescape-operator/templates/storage/certgen/rolebinding.yaml
-kind: RoleBinding
-apiVersion: rbac.authorization.k8s.io/v1
-metadata:
-  name: storage-certgen
-  namespace: {{ .Values.namespaces.honey }}
-  annotations:
-    
-  labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: ks
-    app.kubernetes.io/component: storage
-    app.kubernetes.io/version: "v0.1.0-rogue85"
-    app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: storage
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: Role
-  name: storage-certgen
-subjects:
-- kind: ServiceAccount
-  name: storage
-  namespace: {{ .Values.namespaces.honey }}
----
-# Source: kubescape-operator/templates/node-agent/direct-keygen/serviceaccount.yaml
+# Source: bob-daemon/templates/node-agent/direct-keygen/serviceaccount.yaml
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: node-agent-direct-keygen
+  name: bob-daemon-direct-keygen
   namespace: {{ .Values.namespaces.honey }}
   annotations:
     
   labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: ks
-    app.kubernetes.io/component: node-agent
-    app.kubernetes.io/version: "v0.1.0-rogue85"
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-daemon
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
     app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: node-agent
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
+    app.kubernetes.io/part-of: bob
+    app: bob-daemon
+    tier: bob-control-plane
+    sbob/ignore: "true"
 ---
-# Source: kubescape-operator/templates/node-agent/direct-keygen/configmap.yaml
+# Source: bob-daemon/templates/node-agent/direct-keygen/configmap.yaml
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: node-agent-direct-keygen
+  name: bob-daemon-direct-keygen
   namespace: {{ .Values.namespaces.honey }}
   annotations:
     
   labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: ks
-    app.kubernetes.io/component: node-agent
-    app.kubernetes.io/version: "v0.1.0-rogue85"
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-daemon
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
     app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: node-agent
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
+    app.kubernetes.io/part-of: bob
+    app: bob-daemon
+    tier: bob-control-plane
+    sbob/ignore: "true"
 data:
   direct-keygen.sh: |
     #!/usr/bin/env bash
@@ -3624,154 +2989,157 @@ data:
     printf '%s\n' "$key" | openssl ec -pubout 2>/dev/null \
       | kubectl -n "$PUB_NS" create secret generic "$PUB" --from-file=public.pem=/dev/stdin
 ---
-# Source: kubescape-operator/templates/node-agent/direct-keygen/rbac.yaml
+# Source: bob-daemon/templates/node-agent/direct-keygen/rbac.yaml
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: node-agent-direct-keygen
+  name: default-bob-daemon-direct-keygen
   annotations:
     
   labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: ks
-    app.kubernetes.io/component: node-agent
-    app.kubernetes.io/version: "v0.1.0-rogue85"
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-daemon
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
     app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: node-agent
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
+    app.kubernetes.io/part-of: bob
+    app: bob-daemon
+    tier: bob-control-plane
+    sbob/ignore: "true"
 rules:
   - apiGroups: [""]
     resources: ["namespaces"]
     verbs: ["get", "create"]
 ---
-# Source: kubescape-operator/templates/node-agent/direct-keygen/rbac.yaml
+# Source: bob-daemon/templates/node-agent/direct-keygen/rbac.yaml
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
-  name: node-agent-direct-keygen
+  name: default-bob-daemon-direct-keygen
   annotations:
     
   labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: ks
-    app.kubernetes.io/component: node-agent
-    app.kubernetes.io/version: "v0.1.0-rogue85"
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-daemon
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
     app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: node-agent
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
+    app.kubernetes.io/part-of: bob
+    app: bob-daemon
+    tier: bob-control-plane
+    sbob/ignore: "true"
 subjects:
   - kind: ServiceAccount
-    name: node-agent-direct-keygen
+    name: bob-daemon-direct-keygen
     namespace: {{ .Values.namespaces.honey }}
 roleRef:
   kind: ClusterRole
-  name: node-agent-direct-keygen
+  name: default-bob-daemon-direct-keygen
   apiGroup: rbac.authorization.k8s.io
 ---
-# Source: kubescape-operator/templates/node-agent/direct-keygen/rbac.yaml
+# Source: bob-daemon/templates/node-agent/direct-keygen/rbac.yaml
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: node-agent-direct-keygen
+  name: bob-daemon-direct-keygen
   namespace: {{ .Values.namespaces.honey }}
   annotations:
     
   labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: ks
-    app.kubernetes.io/component: node-agent
-    app.kubernetes.io/version: "v0.1.0-rogue85"
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-daemon
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
     app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: node-agent
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
+    app.kubernetes.io/part-of: bob
+    app: bob-daemon
+    tier: bob-control-plane
+    sbob/ignore: "true"
 rules:
   - apiGroups: [""]
     resources: ["secrets"]
     verbs: ["get", "create", "delete"]
 ---
-# Source: kubescape-operator/templates/node-agent/direct-keygen/rbac.yaml
+# Source: bob-daemon/templates/node-agent/direct-keygen/rbac.yaml
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: node-agent-direct-keygen
+  name: bob-daemon-direct-keygen
   namespace: {{ .Values.namespaces.honey }}
   annotations:
     
   labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: ks
-    app.kubernetes.io/component: node-agent
-    app.kubernetes.io/version: "v0.1.0-rogue85"
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-daemon
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
     app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: node-agent
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
+    app.kubernetes.io/part-of: bob
+    app: bob-daemon
+    tier: bob-control-plane
+    sbob/ignore: "true"
 subjects:
   - kind: ServiceAccount
-    name: node-agent-direct-keygen
+    name: bob-daemon-direct-keygen
     namespace: {{ .Values.namespaces.honey }}
 roleRef:
   kind: Role
-  name: node-agent-direct-keygen
+  name: bob-daemon-direct-keygen
   apiGroup: rbac.authorization.k8s.io
 ---
-# Source: kubescape-operator/templates/node-agent/direct-keygen/job.yaml
+# Source: bob-daemon/templates/node-agent/direct-keygen/job.yaml
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: node-agent-direct-keygen
+  name: bob-daemon-direct-keygen
   namespace: {{ .Values.namespaces.honey }}
   annotations:
-    resources.gardener.cloud/mode: Ignore
     
+    resources.gardener.cloud/mode: Ignore
   labels:
-    helm.sh/chart: kubescape-operator-1.41.0-duckling73
-    app.kubernetes.io/name: kubescape-operator
-    app.kubernetes.io/instance: ks
-    app.kubernetes.io/component: node-agent-direct-keygen
-    app.kubernetes.io/version: "v0.1.0-rogue85"
+    helm.sh/chart: bob-daemon-1.41.0-duckling263
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-daemon-direct-keygen
+    app.kubernetes.io/version: "v0.1.0-m3-f6b497b3"
     app.kubernetes.io/managed-by: Helm
-    app.kubernetes.io/part-of: kubescape
-    app: node-agent-direct-keygen
-    tier: ks-control-plane
-    kubescape.io/ignore: "true"
+    app.kubernetes.io/part-of: bob
+    app: bob-daemon-direct-keygen
+    tier: bob-control-plane
+    sbob/ignore: "true"
 spec:
   backoffLimit: 6
+  ttlSecondsAfterFinished: 300
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: kubescape-operator
-        app.kubernetes.io/instance: ks
-        app.kubernetes.io/component: node-agent-direct-keygen
+        app.kubernetes.io/name: bob-daemon
+        app.kubernetes.io/instance: bob-daemon
+        app.kubernetes.io/component: bob-daemon-direct-keygen
         app.kubernetes.io/managed-by: Helm
-        app.kubernetes.io/part-of: kubescape
-        app: node-agent-direct-keygen
-        tier: ks-control-plane
-        kubescape.io/ignore: "true"
+        app.kubernetes.io/part-of: bob
+        app: bob-daemon-direct-keygen
+        tier: bob-control-plane
+        sbob/ignore: "true"
     spec:
-      serviceAccountName: node-agent-direct-keygen
+      serviceAccountName: bob-daemon-direct-keygen
       restartPolicy: OnFailure
+      imagePullSecrets:
+        - name: duckling-pull
       containers:
         - name: keygen
-          image: {{ .Values.images.certgenKubectl }}
+          image: {{ .Values.images.certgenKubectl | quote }}
           imagePullPolicy: IfNotPresent
           command: ["/scripts/direct-keygen.sh"]
           env:
             - name: PUB_NS
-              value: {{ .Values.namespaces.honey }}
+              value: {{ .Values.namespaces.honey | quote }}
             - name: PRIV_NS
-              value: {{ .Values.namespaces.honey }}
+              value: {{ .Values.namespaces.honey | quote }}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -3790,7 +3158,7 @@ spec:
       volumes:
         - name: scripts
           configMap:
-            name: node-agent-direct-keygen
+            name: bob-daemon-direct-keygen
             defaultMode: 0755
         - name: tmp
           emptyDir: {}
