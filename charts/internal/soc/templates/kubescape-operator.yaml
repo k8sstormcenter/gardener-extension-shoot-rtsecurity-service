@@ -987,7 +987,7 @@ metadata:
   name: bob-keeper
   namespace: {{ .Values.namespaces.honey }}
   annotations:
-    
+    resources.gardener.cloud/ignore: "true"
   labels:
     helm.sh/chart: bob-daemon-1.41.0-duckling263
     app.kubernetes.io/name: bob-daemon
