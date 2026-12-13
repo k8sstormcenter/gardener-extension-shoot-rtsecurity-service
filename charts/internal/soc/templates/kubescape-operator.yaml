@@ -3099,7 +3099,9 @@ metadata:
   namespace: {{ .Values.namespaces.honey }}
   annotations:
     
-    resources.gardener.cloud/mode: Ignore
+    # mode: Ignore would skip creation, so a new Job name never runs; ignore=true
+    # creates the Job once and never updates it.
+    resources.gardener.cloud/ignore: "true"
   labels:
     helm.sh/chart: bob-daemon-1.41.0-duckling263
     app.kubernetes.io/name: bob-daemon

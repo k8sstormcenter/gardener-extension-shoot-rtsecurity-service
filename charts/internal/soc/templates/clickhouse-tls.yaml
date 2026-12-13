@@ -88,7 +88,9 @@ apiVersion: batch/v1
 kind: Job
 metadata:
   annotations:
-    resources.gardener.cloud/mode: Ignore
+    # mode: Ignore would skip creation, so a new Job name never runs; ignore=true
+    # creates the Job once and never updates it.
+    resources.gardener.cloud/ignore: "true"
   name: soc-clickhouse-tls-{{ printf "%s|%s|%s|%s" .Values.images.kubectl .Values.namespaces.clickhouse .Values.namespaces.pixie .Values.namespaces.honey | sha256sum | trunc 8 }}
   namespace: {{ .Values.namespaces.clickhouse }}
 spec:
