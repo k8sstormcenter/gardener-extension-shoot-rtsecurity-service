@@ -29,9 +29,9 @@ images:
   # Needs kubectl, openssl, and a shell for in-cluster TLS certificate generation
   # (alpine/k8s omits the openssl binary).
   tlsKubectl: "docker.io/billofbehavior/bob-operator:kubectl-1.36.1@sha256:e2b97dde9666986c61c56d49aae85a714b89b69392baa531438e74ec34096fb4"
-  adaptiveExport: "docker.io/tanzeee/adaptive-export:0.16.99-rc4@sha256:f7def7687e03fd7d5dc826cbc7ca0a916418d3598992f266e416d01e5ae890e6"
+  adaptiveExport: "docker.io/tanzeee/adaptive-export:0.16.99-rc5@sha256:f951db1eb6c3e60ab104298dbbcfad9bfe46ab446f49c295bef61b215e15f72d"
   # Digest-pinned like the rest: this is a pre-release line, where the tag moves.
-  dxDaemon: "docker.io/tanzeee/dx-daemon:0.6.0-active-rc128-rc1@sha256:ce30475289c5e729a60c602a4110d438de353974f8ecf3d317cde172f7ec896a"
+  dxDaemon: "docker.io/tanzeee/dx-daemon:0.6.0-active-rc129-rc1@sha256:32845abe95ae0b1adc176ae75fe650dd85016dfd8d38bf89903cc6ca949c090d"
 
 # Namespaces the stack occupies in the shoot. Kept as values because the shoot's
 # own policies may force different ones.
@@ -57,7 +57,7 @@ namespaces:
 pixie:
   enabled: true
   cloudAddr: ""
-  vizierVersion: "0.14.23-beta.3"
+  vizierVersion: "0.14.23-beta.4"
   disableAutoUpdate: true
   dataAccess: Full
   pemMemoryLimit: 1536Mi
