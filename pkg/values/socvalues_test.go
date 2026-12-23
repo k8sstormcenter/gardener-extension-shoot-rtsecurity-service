@@ -99,3 +99,28 @@ func TestChartBobAutoSBoBDisabled(t *testing.T) {
 		t.Errorf("render with bobAutoSBoB.enabled=false should omit bob-auto-sbob")
 	}
 }
+
+func TestChartWipeState(t *testing.T) {
+	disabled := renderSOCChart(t,
+		"--set", "pixie.mode=standalone-pem",
+		"--set", "pixie.clusterName=test-shoot",
+	)
+	if strings.Contains(disabled, "soc-wipe-state-") {
+		t.Errorf("render with empty wipeState.generation should omit wipe job")
+	}
+
+	enabled := renderSOCChart(t,
+		"--set", "pixie.mode=standalone-pem",
+		"--set", "pixie.clusterName=test-shoot",
+		"--set", "wipeState.generation=clean-1",
+	)
+	for _, want := range []string{
+		"name: soc-wipe-state-",
+		`resources.gardener.cloud/ignore: "true"`,
+		"DROP DATABASE IF EXISTS forensic_db",
+	} {
+		if !strings.Contains(enabled, want) {
+			t.Errorf("wipeState render missing %q", want)
+		}
+	}
+}

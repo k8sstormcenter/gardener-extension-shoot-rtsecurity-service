@@ -30,6 +30,7 @@ type SOCConfig struct {
 	Target      *Target      `json:"target,omitempty"`
 	Components  *Components  `json:"components,omitempty"`
 	Credentials *Credentials `json:"credentials,omitempty"`
+	WipeState   *WipeState   `json:"wipeState,omitempty"`
 	// Image overrides keyed like values.images (pixieOperator, nodeAgent, ...).
 	Images map[string]string `json:"images,omitempty"`
 }
@@ -162,4 +163,13 @@ type Credentials struct {
 	PullEntlein    *string `json:"pullEntlein,omitempty"`
 	PullTanzeee    *string `json:"pullTanzeee,omitempty"`
 	ArcGithubToken *string `json:"arcGithubToken,omitempty"`
+}
+
+// WipeState configures a declarative one-shot state reset. A non-empty Generation
+// creates a one-shot Job whose name hashes Generation so it runs once per token.
+type WipeState struct {
+	Generation      *string `json:"generation,omitempty"`
+	ForensicDB      *bool   `json:"forensicDb,omitempty"`
+	PixieMetadata   *bool   `json:"pixieMetadata,omitempty"`
+	LearnedProfiles *bool   `json:"learnedProfiles,omitempty"`
 }

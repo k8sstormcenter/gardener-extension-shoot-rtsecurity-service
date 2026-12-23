@@ -25,6 +25,11 @@ components:
   bobAutoSBoB: false
 credentials:
   pixieApiKey: my-key-ref
+wipeState:
+  generation: 2026-12-23-clean1
+  forensicDb: true
+  pixieMetadata: false
+  learnedProfiles: true
 images:
   nodeAgent: example/agent:1
 `)
@@ -60,6 +65,10 @@ images:
 	}
 	if *cfg.Credentials.PixieAPIKey != "my-key-ref" {
 		t.Fatal("credentials")
+	}
+	ws := v["wipeState"].(map[string]any)
+	if ws["generation"] != "2026-12-23-clean1" || ws["forensicDb"] != true || ws["pixieMetadata"] != false || ws["learnedProfiles"] != true {
+		t.Fatalf("wipeState values: %v", ws)
 	}
 }
 

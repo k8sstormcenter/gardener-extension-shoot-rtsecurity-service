@@ -1,0 +1,318 @@
+{{- if .Values.wipeState.generation }}
+{{- $genHash := (.Values.wipeState.generation | toString | sha256sum | trunc 8) }}
+{{- $jobNs := ternary .Values.namespaces.clickhouse .Values.namespaces.pixie .Values.clickhouse.deployOperator }}
+{{- $chSecret := ternary "soc-schema-clickhouse-tls" "adaptive-export-clickhouse-tls" .Values.clickhouse.deployOperator }}
+{{/*
+Declarative one-shot state reset Job gated on wipeState.generation.
+In local ClickHouse mode the Job runs in namespaces.clickhouse and mounts
+soc-schema-clickhouse-tls; in central mode it runs in namespaces.pixie and
+mounts adaptive-export-clickhouse-tls (both carry CN ingest_writer, which is
+scoped to forensic_db.* only so scan_* databases are never touched).
+*/}}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: soc-wipe-state
+  namespace: {{ $jobNs }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: soc-wipe-state
+  namespace: {{ .Values.namespaces.pixie }}
+rules:
+- apiGroups: ["apps"]
+  resources: [daemonsets, deployments, statefulsets, statefulsets/scale]
+  verbs: [get, list, patch, update]
+- apiGroups: [""]
+  resources: [pods]
+  verbs: [get, list, watch, create, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: soc-wipe-state
+  namespace: {{ .Values.namespaces.pixie }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: soc-wipe-state
+subjects:
+- kind: ServiceAccount
+  name: soc-wipe-state
+  namespace: {{ $jobNs }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: soc-wipe-state
+  namespace: {{ .Values.namespaces.honey }}
+rules:
+- apiGroups: ["apps"]
+  resources: [daemonsets]
+  verbs: [get, list, patch]
+- apiGroups: [""]
+  resources: [pods]
+  verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: soc-wipe-state
+  namespace: {{ .Values.namespaces.honey }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: soc-wipe-state
+subjects:
+- kind: ServiceAccount
+  name: soc-wipe-state
+  namespace: {{ $jobNs }}
+{{- if .Values.wipeState.learnedProfiles }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: soc-wipe-state
+rules:
+- apiGroups: ["spdx.softwarecomposition.kubescape.io"]
+  resources: [containerprofiles]
+  verbs: [get, list, delete, deletecollection]
+- apiGroups: ["profiles.sbob"]
+  resources: [runtimeprofiles, rogueartifacts]
+  verbs: [get, list, delete, deletecollection]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: soc-wipe-state
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: soc-wipe-state
+subjects:
+- kind: ServiceAccount
+  name: soc-wipe-state
+  namespace: {{ $jobNs }}
+{{- end }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: soc-wipe-state-{{ $genHash }}
+  namespace: {{ $jobNs }}
+  annotations:
+    # ignore=true creates the Job once for this generation hash and never updates it on GRM syncs.
+    resources.gardener.cloud/ignore: "true"
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        app: soc-wipe-state
+        soc.k8sstormcenter.com/wipe-generation: {{ $genHash | quote }}
+    spec:
+      restartPolicy: OnFailure
+      serviceAccountName: soc-wipe-state
+      containers:
+      - name: wipe-state
+        image: {{ .Values.images.kubectl | quote }}
+        command:
+        - /bin/sh
+        - -c
+        - |
+          set -eu
+
+          RESUMED=false
+          PAUSE_KEY="soc.k8sstormcenter.com/wipe-paused"
+
+          wait_pods_gone() {
+            ns="$1"
+            sel="$2"
+            i=0
+            while [ "$i" -lt 90 ]; do
+              count=$(kubectl -n "$ns" get pods -l "$sel" --no-headers 2>/dev/null | wc -l | tr -d ' ')
+              if [ "$count" = "0" ]; then
+                return 0
+              fi
+              sleep 2
+              i=$((i + 1))
+            done
+            echo "timed out waiting for pods $ns/$sel to terminate" >&2
+            return 1
+          }
+
+          resume_daemons() {
+            if [ "$RESUMED" = "true" ]; then
+              return 0
+            fi
+            RESUMED=true
+            if [ "$AE_ENABLED" = "true" ]; then
+              echo "resuming ds/adaptive-export in $PL_NS"
+              kubectl -n "$PL_NS" patch ds adaptive-export --type=merge -p "{\"spec\":{\"template\":{\"spec\":{\"nodeSelector\":{\"$PAUSE_KEY\":null}}}}}" || true
+              kubectl -n "$PL_NS" rollout status ds/adaptive-export --timeout=180s || true
+            fi
+            if [ "$DX_ENABLED" = "true" ]; then
+              echo "resuming ds/dx-daemon in $HONEY_NS"
+              kubectl -n "$HONEY_NS" patch ds dx-daemon --type=merge -p "{\"spec\":{\"template\":{\"spec\":{\"nodeSelector\":{\"$PAUSE_KEY\":null}}}}}" || true
+              kubectl -n "$HONEY_NS" rollout status ds/dx-daemon --timeout=180s || true
+            fi
+          }
+
+          trap resume_daemons EXIT
+
+          # Step 1: Pause writers (dx-daemon and adaptive-export).
+          if [ "$DX_ENABLED" = "true" ]; then
+            echo "pausing ds/dx-daemon in $HONEY_NS"
+            kubectl -n "$HONEY_NS" patch ds dx-daemon --type=merge -p "{\"spec\":{\"template\":{\"spec\":{\"nodeSelector\":{\"$PAUSE_KEY\":\"true\"}}}}}"
+            wait_pods_gone "$HONEY_NS" "app=dx-daemon"
+          fi
+          if [ "$AE_ENABLED" = "true" ]; then
+            echo "pausing ds/adaptive-export in $PL_NS"
+            kubectl -n "$PL_NS" patch ds adaptive-export --type=merge -p "{\"spec\":{\"template\":{\"spec\":{\"nodeSelector\":{\"$PAUSE_KEY\":\"true\"}}}}}"
+            wait_pods_gone "$PL_NS" "name=adaptive-export"
+          fi
+
+          # Step 2: Drop ONLY forensic_db (never scan_* databases).
+          if [ "$WIPE_FORENSIC_DB" = "true" ]; then
+            ch_query() {
+              curl --fail --silent --show-error \
+                --cacert /etc/ch-client/ca.crt \
+                --cert /etc/ch-client/tls.crt \
+                --key /etc/ch-client/tls.key \
+                "https://${CH_HOST}:8443/?user=${CH_USER}" \
+                --data-binary "$1"
+            }
+            until ch_query "SELECT 1" >/dev/null 2>&1; do
+              echo "waiting for $CH_HOST:8443"
+              sleep 5
+            done
+            echo "dropping forensic_db on $CH_HOST"
+            ch_query "DROP DATABASE IF EXISTS forensic_db SYNC"
+            ch_query "CREATE DATABASE IF NOT EXISTS forensic_db"
+            if [ -f /schema/schema.sql ]; then
+              echo "re-applying base ClickHouse schema from /schema/schema.sql"
+              awk 'BEGIN{RS=";"} {gsub(/^[[:space:]]+|[[:space:]]+$/,""); if(length($0)>0){ fn=sprintf("/tmp/stmt_%03d.sql", ++n); print $0 > fn; close(fn) }}' /schema/schema.sql
+              for f in /tmp/stmt_*.sql; do
+                [ -f "$f" ] || continue
+                ch_query "$(cat "$f")"
+              done
+              rm -f /tmp/stmt_*.sql
+            fi
+          fi
+
+          # Step 3: Reset Pixie metadata/state when enabled.
+          if [ "$WIPE_PIXIE_METADATA" = "true" ] && [ "$PIXIE_ENABLED" = "true" ]; then
+            if [ "$PIXIE_MODE" = "standalone-pem" ]; then
+              echo "restarting standalone ds/vizier-pem in $PL_NS"
+              kubectl -n "$PL_NS" rollout restart ds/vizier-pem
+              kubectl -n "$PL_NS" rollout status ds/vizier-pem --timeout=180s
+            else
+              echo "wiping vizier-metadata PVC in $PL_NS"
+              kubectl -n "$PL_NS" scale sts/vizier-metadata --replicas=0
+              wait_pods_gone "$PL_NS" "name=vizier-metadata"
+              wiper="soc-wipe-px-meta-${WIPE_GEN_HASH}"
+              kubectl -n "$PL_NS" delete pod "$wiper" --ignore-not-found --wait=true
+              kubectl -n "$PL_NS" apply -f - <<EOF
+          apiVersion: v1
+          kind: Pod
+          metadata:
+            name: ${wiper}
+            namespace: ${PL_NS}
+          spec:
+            restartPolicy: Never
+            securityContext:
+              runAsUser: 10100
+              runAsNonRoot: true
+              fsGroup: 10100
+            containers:
+            - name: wipe
+              image: ${KUBECTL_IMAGE}
+              command: ["/bin/sh", "-c", "rm -rf /metadata/*"]
+              volumeMounts:
+              - name: metadata
+                mountPath: /metadata
+            volumes:
+            - name: metadata
+              persistentVolumeClaim:
+                claimName: metadata-pv-claim
+          EOF
+              kubectl -n "$PL_NS" wait --for=jsonpath='{.status.phase}'=Succeeded "pod/${wiper}" --timeout=120s
+              kubectl -n "$PL_NS" delete pod "$wiper" --ignore-not-found --wait=true
+              kubectl -n "$PL_NS" scale sts/vizier-metadata --replicas=1
+              kubectl -n "$PL_NS" rollout status sts/vizier-metadata --timeout=180s
+              kubectl -n "$PL_NS" rollout restart ds/vizier-pem deploy/kelvin deploy/vizier-query-broker
+            fi
+          fi
+
+          # Step 4: Optional learned profiles cleanup (never deletes managed-by=User SBoBs).
+          if [ "$WIPE_LEARNED_PROFILES" = "true" ]; then
+            echo "deleting learned ContainerProfiles, RogueArtifacts, and non-User RuntimeProfiles"
+            kubectl delete containerprofiles.spdx.softwarecomposition.kubescape.io --all -A --ignore-not-found || true
+            kubectl delete rogueartifacts.profiles.sbob --all -A --ignore-not-found || true
+            kubectl get runtimeprofiles.profiles.sbob -A \
+              -o jsonpath='{range .items[*]}{.metadata.namespace}{"|"}{.metadata.name}{"|"}{.metadata.annotations.profiles\.sbob/managed-by}{"|"}{.metadata.annotations.sbob/managed-by}{"|"}{.metadata.annotations.profiles\.sbob/status}{"\n"}{end}' \
+              | while IFS='|' read -r rp_ns rp_name managed_by managed_by_alt rp_status; do
+                  [ -z "$rp_name" ] && continue
+                  owner="${managed_by:-$managed_by_alt}"
+                  if [ "$owner" != "User" ] && [ -n "$rp_status" ]; then
+                    kubectl -n "$rp_ns" delete runtimeprofiles.profiles.sbob "$rp_name" --ignore-not-found || true
+                  fi
+                done
+          fi
+
+          # Step 5: Resume adaptive-export first (recreates tables & views), then dx-daemon.
+          resume_daemons
+          echo "wipe-state generation ${WIPE_GEN_HASH} complete"
+        env:
+        - name: WIPE_GEN_HASH
+          value: {{ $genHash | quote }}
+        - name: KUBECTL_IMAGE
+          value: {{ .Values.images.kubectl | quote }}
+        - name: PL_NS
+          value: {{ .Values.namespaces.pixie | quote }}
+        - name: HONEY_NS
+          value: {{ .Values.namespaces.honey | quote }}
+        - name: CH_HOST
+          value: {{ include "soc.clickhouse.host" . | quote }}
+        - name: CH_USER
+          value: {{ .Values.clickhouse.ingest.user | quote }}
+        - name: AE_ENABLED
+          value: {{ .Values.adaptiveExport.enabled | quote }}
+        - name: DX_ENABLED
+          value: {{ .Values.dx.enabled | quote }}
+        - name: PIXIE_ENABLED
+          value: {{ .Values.pixie.enabled | quote }}
+        - name: PIXIE_MODE
+          value: {{ .Values.pixie.mode | default "external" | quote }}
+        - name: WIPE_FORENSIC_DB
+          value: {{ .Values.wipeState.forensicDb | quote }}
+        - name: WIPE_PIXIE_METADATA
+          value: {{ .Values.wipeState.pixieMetadata | quote }}
+        - name: WIPE_LEARNED_PROFILES
+          value: {{ .Values.wipeState.learnedProfiles | quote }}
+        {{- if .Values.wipeState.forensicDb }}
+        volumeMounts:
+        - name: ch-client
+          mountPath: /etc/ch-client
+          readOnly: true
+        {{- if .Values.clickhouse.deployOperator }}
+        - name: schema
+          mountPath: /schema
+          readOnly: true
+        {{- end }}
+        {{- end }}
+      {{- if .Values.wipeState.forensicDb }}
+      volumes:
+      - name: ch-client
+        secret:
+          secretName: {{ $chSecret }}
+      {{- if .Values.clickhouse.deployOperator }}
+      - name: schema
+        configMap:
+          name: soc-clickhouse-schema-{{ printf "%s|%s|%v" .Values.images.clickhouseServer .Values.namespaces.clickhouse .Values.clickhouse.alertRetentionDays | sha256sum | trunc 8 }}
+          optional: true
+      {{- end }}
+      {{- end }}
+{{- end }}

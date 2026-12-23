@@ -139,6 +139,16 @@ func (c *SOCConfig) Values() map[string]any {
 			}
 		}
 	}
+	if w := c.WipeState; w != nil {
+		if w.Generation != nil {
+			set("wipeState", "generation", *w.Generation)
+		}
+		for k, v := range map[string]*bool{"forensicDb": w.ForensicDB, "pixieMetadata": w.PixieMetadata, "learnedProfiles": w.LearnedProfiles} {
+			if v != nil {
+				set("wipeState", k, *v)
+			}
+		}
+	}
 	// Profiles are not copied here: BuildSOCValues has to fetch them, and a half-populated
 	// profiles section in the values would be indistinguishable from a fetch that failed.
 	if len(c.Images) > 0 {

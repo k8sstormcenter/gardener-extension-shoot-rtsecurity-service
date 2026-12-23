@@ -445,3 +445,13 @@ bobAutoSBoB:
     limits:
       cpu: 500m
       memory: 1Gi
+
+# Declarative one-shot state reset. Empty generation renders nothing. Setting a
+# non-empty generation token (e.g. "2026-12-23-clean1") creates a one-shot Job
+# annotated resources.gardener.cloud/ignore: "true" whose name hashes generation,
+# so it executes once for that token and never repeats on GRM syncs unless bumped.
+wipeState:
+  generation: ""
+  forensicDb: true
+  pixieMetadata: true
+  learnedProfiles: false

@@ -124,7 +124,7 @@ spec:
       ingest_writer/ssl_certificates/common_name: ingest_writer
       ingest_writer/networks/ip: "::/0"
       ingest_writer/quota: default
-      ingest_writer/grants/query: "GRANT SELECT, INSERT, ALTER, CREATE DATABASE, CREATE TABLE, CREATE VIEW, DROP TABLE, DROP VIEW ON forensic_db.*"
+      ingest_writer/grants/query: "GRANT SELECT, INSERT, ALTER, CREATE DATABASE, DROP DATABASE, CREATE TABLE, CREATE VIEW, DROP TABLE, DROP VIEW ON forensic_db.*"
 
       # dx reads forensic_db and writes nothing; its rows go through the export.
       dx_reader/profile: dx_reader
