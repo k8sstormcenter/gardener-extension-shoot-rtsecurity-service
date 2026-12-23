@@ -1,4 +1,4 @@
-{{- if .Values.pixie.enabled }}
+{{- if and .Values.pixie.enabled (ne (.Values.pixie.mode | default "external") "standalone-pem") }}
 {{/*
 Pixie operator, rendered from pixie's own k8s/operator/deployment/base kustomize: the
 non-OLM path it ships. `px deploy` installs the same operator through OLM, which is not

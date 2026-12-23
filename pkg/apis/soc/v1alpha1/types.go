@@ -35,11 +35,19 @@ type SOCConfig struct {
 }
 
 type Pixie struct {
-	CloudAddr        *string `json:"cloudAddr,omitempty"`
-	VizierVersion    *string `json:"vizierVersion,omitempty"`
-	DataAccess       *string `json:"dataAccess,omitempty"`
-	PemMemoryLimit   *string `json:"pemMemoryLimit,omitempty"`
-	PemMemoryRequest *string `json:"pemMemoryRequest,omitempty"`
+	Mode             *string        `json:"mode,omitempty"`
+	CloudAddr        *string        `json:"cloudAddr,omitempty"`
+	VizierVersion    *string        `json:"vizierVersion,omitempty"`
+	DataAccess       *string        `json:"dataAccess,omitempty"`
+	PemMemoryLimit   *string        `json:"pemMemoryLimit,omitempty"`
+	PemMemoryRequest *string        `json:"pemMemoryRequest,omitempty"`
+	StandalonePem    *StandalonePem `json:"standalonePem,omitempty"`
+}
+
+type StandalonePem struct {
+	TableStoreLimitMB *int  `json:"tableStoreLimitMB,omitempty"`
+	BpfLoopLimit      *int  `json:"bpfLoopLimit,omitempty"`
+	EnableTLSTracing  *bool `json:"enableTLSTracing,omitempty"`
 }
 
 type ClickHouse struct {
@@ -73,6 +81,7 @@ type Components struct {
 	Kubescape      *bool `json:"kubescape,omitempty"`
 	AdaptiveExport *bool `json:"adaptiveExport,omitempty"`
 	Dx             *bool `json:"dx,omitempty"`
+	BobAutoSBoB    *bool `json:"bobAutoSBoB,omitempty"`
 }
 
 // Profiles points at the git location holding the signed-off profiles and rules for this

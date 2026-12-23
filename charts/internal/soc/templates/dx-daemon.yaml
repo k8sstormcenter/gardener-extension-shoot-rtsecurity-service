@@ -319,7 +319,15 @@ runs: the same document would score correctly on one load and nothing on the nex
           value: {{ printf "%s/%s" $ns $bare | quote }}
 {{- end }}
         - name: DX_CAPTURE_POLICY
-          value: adaptive_base
+          value: {{ .Values.dx.capturePolicy | default "adaptive_base" | quote }}
+{{- if .Values.dx.staticExclude }}
+        - name: DX_STATIC_EXCLUDE
+          value: {{ if kindIs "slice" .Values.dx.staticExclude }}{{ join "," .Values.dx.staticExclude | quote }}{{ else }}{{ .Values.dx.staticExclude | quote }}{{ end }}
+{{- end }}
+{{- if .Values.dx.staticWindowSeconds }}
+        - name: DX_STATIC_WINDOW_S
+          value: {{ .Values.dx.staticWindowSeconds | quote }}
+{{- end }}
         - name: DX_RECEIVER_TLS
           value: "1"
         - name: DX_RECEIVER_TLS_CERT
@@ -342,8 +350,17 @@ runs: the same document would score correctly on one load and nothing on the nex
           value: /var/run/secrets/px-soc/token
         - name: DX_JWT_SECRET
           value: "off"
+{{- if eq (.Values.pixie.mode | default "external") "standalone-pem" }}
+        - name: DX_STANDALONE_PEM
+          value: "true"
+        - name: DX_VIZIER_DIRECT_ADDR
+          value: $(HOST_IP):50305
+        - name: PX_CLUSTER_ID
+          value: standalone-pem
+{{- else }}
         - name: DX_VIZIER_DIRECT_ADDR
           value: vizier-query-broker-svc.{{ .Values.namespaces.pixie }}.svc.{{ .Values.clusterDomain | default "cluster.local" }}:50300
+{{- end }}
         - name: PX_DISABLE_TLS
           value: "1"
         - name: DX_CLUSTER_MALIGNANT_HTTP

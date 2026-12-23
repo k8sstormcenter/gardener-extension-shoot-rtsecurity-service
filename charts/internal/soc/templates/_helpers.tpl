@@ -122,6 +122,8 @@ alerts against it: the loop looks like detection and is an artefact.
     "alertDeduplication": {
         "bypass": true
     },
+    "eventDedup": {"enabled": false},
+    "fim": {"dedupConfig": {"dedupEnabled": false}},
     "scanFailureReporting": false,
     "suggester": {
         "enabled": {{ .Values.kubescape.suggester.enabled }},

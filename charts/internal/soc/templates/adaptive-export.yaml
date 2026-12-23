@@ -5,6 +5,8 @@ Service selector is declared here, so nothing can pre-create a wrong one; the po
 of pixie.cloudAddr; and the schema-drift repair is unnecessary on a ClickHouse created
 with the stack and dropped with it.
 */}}
+{{- $standalonePem := eq (.Values.pixie.mode | default "external") "standalone-pem" }}
+{{- if not $standalonePem }}
 ---
 apiVersion: v1
 kind: Secret
@@ -15,6 +17,7 @@ type: Opaque
 stringData:
   pixie-api-key: {{ required "credentials.pixieApiKey: AE and dx query the cloud with it (Shoot resource soc-pixie-api-key)" .Values.credentials.pixieApiKey | quote }}
   clickhouse-dsn: {{ include "soc.clickhouse.nativeDSN" . | quote }}
+{{- end }}
 ---
 apiVersion: v1
 kind: ServiceAccount
@@ -169,6 +172,18 @@ spec:
           value: $(HOST_IP):50305
         - name: ADAPTIVE_CALLER_TOKEN_FILE
           value: /var/run/secrets/px-soc/token
+        {{- if $standalonePem }}
+        - name: DX_STANDALONE_PEM
+          value: "true"
+        - name: ADAPTIVE_MUTATION_ADDR
+          value: "$(HOST_IP):50305"
+        - name: PIXIE_CLUSTER_ID
+          value: "standalone-pem"
+        - name: CLUSTER_NAME
+          value: {{ .Values.pixie.clusterName | quote }}
+        - name: CLICKHOUSE_DSN
+          value: {{ include "soc.clickhouse.nativeDSN" . | quote }}
+        {{- else }}
         - name: PIXIE_CLUSTER_ID
           valueFrom:
             secretKeyRef:
@@ -182,16 +197,6 @@ spec:
               name: pl-cluster-secrets
         - name: ADAPTIVE_JWT_KEY_FILE
           value: /var/run/pl-cluster-secrets/jwt-signing-key
-        - name: PX_DISABLE_TLS
-          value: "1"
-        - name: PL_NAMESPACE
-          valueFrom:
-            fieldRef:
-              fieldPath: metadata.namespace
-        - name: NODE_NAME
-          valueFrom:
-            fieldRef:
-              fieldPath: spec.nodeName
         - name: PIXIE_API_KEY
           valueFrom:
             secretKeyRef:
@@ -202,6 +207,17 @@ spec:
             secretKeyRef:
               key: clickhouse-dsn
               name: pl-adaptive-export-secrets
+        {{- end }}
+        - name: PX_DISABLE_TLS
+          value: "1"
+        - name: PL_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        - name: NODE_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: spec.nodeName
         - name: ADAPTIVE_ENSURE_RETENTION_PLUGIN
           value: "false"
         - name: KUBESCAPE_TABLE
@@ -250,12 +266,14 @@ spec:
           seccompProfile:
             type: RuntimeDefault
         volumeMounts:
+        {{- if not $standalonePem }}
         - mountPath: /certs
           name: certs
           readOnly: true
         - mountPath: /var/run/pl-cluster-secrets
           name: signing-key
           readOnly: true
+        {{- end }}
         - mountPath: /etc/ch-client
           name: ch-client
           readOnly: true
@@ -273,18 +291,20 @@ spec:
           type: RuntimeDefault
       serviceAccountName: pl-adaptive-export-service-account
       volumes:
+      {{- if not $standalonePem }}
       - name: certs
         secret:
           secretName: service-tls-certs
-      - name: ch-client
-        secret:
-          secretName: adaptive-export-clickhouse-tls
       - name: signing-key
         secret:
           secretName: pl-cluster-secrets
           items:
           - key: jwt-signing-key
             path: jwt-signing-key
+      {{- end }}
+      - name: ch-client
+        secret:
+          secretName: adaptive-export-clickhouse-tls
       - name: px-soc-token
         projected:
           sources:

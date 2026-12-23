@@ -71,7 +71,9 @@ spec:
         ruleExpression:
           - eventType: open
             expression:  >-
-              !cp.was_path_opened(event.containerId, event.path)
+              !cp.was_path_opened(event.containerId, event.path) ||
+              !cp.was_path_opened_with_flags(event.containerId, event.path,
+              event.flags.filter(f, f in ['O_WRONLY', 'O_RDWR', 'O_CREAT', 'O_TRUNC', 'O_APPEND']))
         uniqueId: event.comm + '_' + event.path
       id: R0002
       isTriggerAlert: true
@@ -161,6 +163,54 @@ spec:
         - dns
         - anomaly
         - networkprofile
+    - description: Detecting a DNS answer for an allowlisted domain that carries an address outside the addresses the profile lists for that domain.
+      enabled: true
+      expressions:
+        message: >-
+          'Unexpected DNS answer for: ' + event.name + ' addresses: ' +
+          event.addresses.join(',') + ' from: ' + event.containerName
+        ruleExpression:
+          - eventType: dns
+            expression: >-
+              event.rcode == 0 && event.numAnswers > 0 &&
+              cp.is_domain_in_egress(event.containerId, event.name) &&
+              !cp.is_dns_answer_in_egress(event.containerId, event.name,
+              event.addresses)
+        uniqueId: event.comm + '_' + event.name + '_' + event.addresses.join(',')
+      id: R0013
+      isTriggerAlert: true
+      mitreTactic: TA0006
+      mitreTechnique: T1557
+      name: DNS answer outside the profiled addresses
+      profileDependency: 0
+      severity: 8
+      supportPolicy: false
+      tags:
+        - context:kubernetes
+        - context:host
+        - dns
+        - anomaly
+        - networkprofile
+    - description: "Detecting non-resolving DNS names that carry a long label, the shape of data smuggled in DNS queries."
+      enabled: true
+      expressions:
+        message: "'Non-resolving DNS name with a long label: ' + event.name + ' from ' + event.comm"
+        ruleExpression:
+          - eventType: dns
+            expression: "event.rcode == 3 && !event.name.endsWith('.cluster.local.') && !event.name.endsWith('.in-addr.arpa.') && event.name.split('.').exists(l, size(l) >= 30) && !cp.is_domain_in_egress(event.containerId, event.name)"
+        uniqueId: "event.comm + '_' + event.name"
+      id: R1032
+      isTriggerAlert: true
+      mitreTactic: TA0010
+      mitreTechnique: "T1048.003"
+      name: "DNS exfiltration attempt"
+      profileDependency: 0
+      severity: 8
+      supportPolicy: false
+      tags:
+        - dns
+        - exfiltration
+        - networkprofile
     - description: Detecting unexpected access to service account token.
       enabled: true
       expressions:
@@ -234,7 +284,7 @@ spec:
             expression: >
               event.path.startsWith('/proc/') && 
               event.path.endsWith('/environ') &&
-              !cp.was_path_opened_with_suffix(event.containerId, '/environ')
+              !cp.was_path_opened_with_suffix_by(event.containerId, '/environ', event.exepath)
         uniqueId: event.comm + '_' + event.path
       id: R0008
       isTriggerAlert: true
@@ -283,7 +333,7 @@ spec:
           - eventType: open
             expression: >-
               event.path.startsWith('/etc/shadow') &&
-              !cp.was_path_opened(event.containerId, event.path)
+              !cp.was_path_opened_by(event.containerId, event.path, event.exepath)
         uniqueId: event.comm + '_' + event.path
       id: R0010
       isTriggerAlert: true
@@ -315,6 +365,7 @@ spec:
               && !cp.was_address_port_protocol_in_egress(event.containerId, event.dstAddr, event.dstPort, event.proto)
               && !cp.was_selector_in_egress(event.containerId, event.dstNamespace, event.dstPodLabels, event.dstPort, event.proto)
               && !cp.is_host_peer_egress(event.containerId, event.dstAddr, event.dstPort, event.proto)
+              && !cp.was_address_port_protocol_resolved_from_egress_domain(event.containerId, event.dstAddr, event.dstPort, event.proto)
         uniqueId: event.dstAddr + '_' + string(event.dstPort) + '_' + event.proto
       id: R0011
       isTriggerAlert: true
@@ -426,7 +477,7 @@ spec:
           - eventType: kmod
             expression: >-
               event.syscallName == 'init_module' || event.syscallName ==
-              'finit_module'
+              'finit_module' || event.syscallName == 'request_module'
         uniqueId: event.comm + '_' + event.syscallName + '_' + event.module
       id: R1002
       isTriggerAlert: true
@@ -673,7 +724,7 @@ spec:
             expression: >-
               (event.oldPath.startsWith('/etc/shadow') ||
               event.oldPath.startsWith('/etc/sudoers')) &&
-              !cp.was_path_opened(event.containerId, event.oldPath)
+              !cp.was_path_opened_by(event.containerId, event.oldPath, event.exepath)
         uniqueId: event.comm + '_' + event.oldPath
       id: R1010
       isTriggerAlert: true
@@ -728,7 +779,7 @@ spec:
             expression: >-
               (event.oldPath.startsWith('/etc/shadow') ||
               event.oldPath.startsWith('/etc/sudoers')) &&
-              !cp.was_path_opened(event.containerId, event.oldPath)
+              !cp.was_path_opened_by(event.containerId, event.oldPath, event.exepath)
         uniqueId: event.comm + '_' + event.oldPath
       id: R1012
       isTriggerAlert: true
@@ -858,23 +909,3 @@ spec:
         - context:kubernetes
         - admission
         - exec
-    - description: "Detecting non-resolving DNS names that carry a long label, the shape of data smuggled in DNS queries."
-      enabled: true
-      expressions:
-        message: "'Non-resolving DNS name with a long label: ' + event.name + ' from ' + event.comm"
-        ruleExpression:
-          - eventType: dns
-            expression: "event.rcode == 3 && !event.name.endsWith('.cluster.local.') && !event.name.endsWith('.in-addr.arpa.') && event.name.split('.').exists(l, size(l) >= 30) && !cp.is_domain_in_egress(event.containerId, event.name)"
-        uniqueId: "event.comm + '_' + event.name"
-      id: R1032
-      isTriggerAlert: true
-      mitreTactic: TA0010
-      mitreTechnique: "T1048.003"
-      name: "DNS exfiltration attempt"
-      profileDependency: 0
-      severity: 8
-      supportPolicy: false
-      tags:
-        - dns
-        - exfiltration
-        - networkprofile

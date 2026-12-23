@@ -21,7 +21,7 @@ images:
   # Runs the two certgen init containers on storage.
   certgenKubectl: "docker.io/entlein/duckling:kubectl-1.36.1"
   # Digest-pinned: the tag moves during a pre-release line.
-  nodeAgent: "docker.io/entlein/duckling:v0.1.0-lts287-be4a5cbe@sha256:d6ccf5b9c9452441f29844b702f391a674e8bfd9540a50b4dd9dc698734cbe10"
+  nodeAgent: "docker.io/entlein/duckling:v0.1.0-lts288-auto-rc6@sha256:4b4f14b85e6ea781c41629e1df3cf710c98063dd7dea942d16efc5a411043acd"
   # Needs kubectl AND a shell. Two wrong answers already: bitnami/kubectl was withdrawn
   # from docker.io and resolves to NotFound, and registry.k8s.io/kubectl is distroless, so
   # its pod dies on exec /bin/sh. This image declares /bin/sh as its own default command.
@@ -29,9 +29,10 @@ images:
   # Needs kubectl, openssl, and a shell for in-cluster TLS certificate generation
   # (alpine/k8s omits the openssl binary).
   tlsKubectl: "docker.io/billofbehavior/bob-operator:kubectl-1.36.1@sha256:e2b97dde9666986c61c56d49aae85a714b89b69392baa531438e74ec34096fb4"
-  adaptiveExport: "docker.io/tanzeee/adaptive-export:0.16.99-rc5@sha256:f951db1eb6c3e60ab104298dbbcfad9bfe46ab446f49c295bef61b215e15f72d"
+  adaptiveExport: "docker.io/tanzeee/adaptive-export:0.16.99-rc6@sha256:a9ae80f53714aa84dc35247a7716716a58caa1efe3173beb9112a8f8794359a9"
   # Digest-pinned like the rest: this is a pre-release line, where the tag moves.
-  dxDaemon: "docker.io/tanzeee/dx-daemon:0.6.0-active-rc129-rc1@sha256:32845abe95ae0b1adc176ae75fe650dd85016dfd8d38bf89903cc6ca949c090d"
+  dxDaemon: "docker.io/tanzeee/dx-daemon:0.6.0-active-rc130-rc1@sha256:b565f9c0fc8f1c06449b6792a42678fb4182677d700ebc35137d8868e6b83595"
+  vizierPem: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-beta.4@sha256:d9d3afe138986cb0171f0083a9848c77aa57b2676d7f28b68782a5e80bca60b8"
 
 # Namespaces the stack occupies in the shoot. Kept as values because the shoot's
 # own policies may force different ones.
@@ -56,12 +57,18 @@ namespaces:
 # cloudAddr MUST carry an explicit port. Without one the cloud client crash-loops.
 pixie:
   enabled: true
+  mode: "external" # external | standalone-pem
   cloudAddr: ""
   vizierVersion: "0.14.23-beta.4"
   disableAutoUpdate: true
   dataAccess: Full
   pemMemoryLimit: 1536Mi
   pemMemoryRequest: 512Mi
+  standalonePem:
+    tableStoreLimitMB: 384
+    bpfLoopLimit: 41
+    enableTLSTracing: false
+    startupTracepointsConfigMap: ""
   # Set by pkg/values from the Shoot name. Left empty here on purpose: an empty value in
   # a rendered chart means the actuator did not populate it, which is a bug to surface
   # rather than a default to silently accept.
@@ -347,6 +354,7 @@ kubescape:
     - "Syscalls Anomalies in container"
     - "Linux Capabilities Anomalies in container"
     - "DNS Anomalies in container"
+    - "DNS answer outside the profiled addresses"
     - "Unexpected service account token access"
     - "Workload uses Kubernetes API unexpectedly"
     - "Read Environment Variables from procfs"
@@ -386,6 +394,9 @@ adaptiveExport:
 
 dx:
   enabled: true
+  capturePolicy: "adaptive_base"
+  staticExclude: ""
+  staticWindowSeconds: ""
   resources:
     requests:
       cpu: 50m
@@ -408,3 +419,29 @@ dx:
   # qualified form ("<ns>/<prefix>") is the KPI document's scope.pod, a different field in a
   # different file; the render fails on a "/" here rather than let that be silent.
   podPrefix: ""
+
+bobAutoSBoB:
+  enabled: true
+  interval: 3h
+  maxDuration: 24h
+  schedule: "*/15 * * * *"
+  bindPrefix: ""
+  hostProfiles: true
+  hostClass: ""
+  maxOverlays: 3
+  bobctlPath: /usr/bin/bobctl
+  excludeNamespaces:
+    - kube-system
+    - local-path-storage
+    - honey
+    - clickhouse
+    - pl
+    - px-operator
+  includeNamespaces: []
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
