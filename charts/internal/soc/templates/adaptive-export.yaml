@@ -150,6 +150,8 @@ spec:
                 operator: In
                 values:
                 - linux
+              - key: soc.k8sstormcenter.com/ae-wipe-paused
+                operator: DoesNotExist
       initContainers:
       - name: wait-for-clickhouse
         image: {{ .Values.images.kubectl | quote }}
@@ -289,13 +291,6 @@ spec:
         runAsUser: 10100
         seccompProfile:
           type: RuntimeDefault
-      affinity:
-        nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-            - matchExpressions:
-              - key: soc.k8sstormcenter.com/ae-wipe-paused
-                operator: DoesNotExist
       serviceAccountName: pl-adaptive-export-service-account
       {{- with .Values.aedx.tolerations }}
       tolerations: {{- toYaml . | nindent 6 }}
