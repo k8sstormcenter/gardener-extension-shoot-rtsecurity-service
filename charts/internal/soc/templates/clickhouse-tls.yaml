@@ -1,8 +1,10 @@
-{{- if .Values.clickhouse.deployOperator }}
+{{- if or .Values.clickhouse.deployOperator .Values.dx.enabled }}
+{{- $jobNs := ternary .Values.namespaces.clickhouse .Values.namespaces.honey .Values.clickhouse.deployOperator }}
+{{- $tlsImg := .Values.images.tlsKubectl | default .Values.images.kubectl }}
 {{/*
-In-cluster equivalent of soc tree/clickhouse-lab/ensure-tls.sh.
+In-cluster equivalent of soc charts/soc/files/clickhouse/ensure-tls.sh.
 Mints a one-shot CA (discarding ca.key) and the certificate Secrets for ClickHouse
-native TLS (9440) and HTTPS (8443):
+native TLS (9440), HTTPS (8443), and dx-daemon (:9099):
   - <clickhouse>/forensic-soc-db-tls           (server)
   - <pixie>/clickhouse-client-tls              (CN forensic_analyst)
   - <pixie>/adaptive-export-clickhouse-tls     (CN ingest_writer)
@@ -10,14 +12,16 @@ native TLS (9440) and HTTPS (8443):
   - <honey>/dx-server-tls                      (serverAuth for dx-daemon :9099)
   - <clickhouse>/soc-schema-clickhouse-tls     (CN ingest_writer, for soc-clickhouse-schema)
 
-Leaves certificates from another authority untouched; idempotent across reconciles.
+Leaves ClickHouse certificates from another authority untouched while still ensuring
+<honey>/dx-server-tls exists; idempotent across reconciles.
 */}}
 ---
 apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: soc-clickhouse-tls
-  namespace: {{ .Values.namespaces.clickhouse }}
+  namespace: {{ $jobNs }}
+{{- if .Values.clickhouse.deployOperator }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -41,7 +45,7 @@ roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: soc-clickhouse-
 subjects:
 - kind: ServiceAccount
   name: soc-clickhouse-tls
-  namespace: {{ .Values.namespaces.clickhouse }}
+  namespace: {{ $jobNs }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -65,7 +69,8 @@ roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: soc-clickhouse-
 subjects:
 - kind: ServiceAccount
   name: soc-clickhouse-tls
-  namespace: {{ .Values.namespaces.clickhouse }}
+  namespace: {{ $jobNs }}
+{{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -89,7 +94,7 @@ roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: soc-clickhouse-
 subjects:
 - kind: ServiceAccount
   name: soc-clickhouse-tls
-  namespace: {{ .Values.namespaces.clickhouse }}
+  namespace: {{ $jobNs }}
 ---
 apiVersion: batch/v1
 kind: Job
@@ -98,8 +103,8 @@ metadata:
     # mode: Ignore would skip creation, so a new Job name never runs; ignore=true
     # creates the Job once and never updates it.
     resources.gardener.cloud/ignore: "true"
-  name: soc-clickhouse-tls-{{ printf "v2|%s|%s|%s|%s|%s" .Values.images.kubectl .Values.namespaces.clickhouse .Values.namespaces.pixie .Values.namespaces.honey (.Values.clusterDomain | default "cluster.local") | sha256sum | trunc 8 }}
-  namespace: {{ .Values.namespaces.clickhouse }}
+  name: soc-clickhouse-tls-{{ printf "v3|%s|%v|%s|%s|%s|%s" $tlsImg .Values.clickhouse.deployOperator .Values.namespaces.clickhouse .Values.namespaces.pixie .Values.namespaces.honey (.Values.clusterDomain | default "cluster.local") | sha256sum | trunc 8 }}
+  namespace: {{ $jobNs }}
 spec:
   backoffLimit: 30
   template:
@@ -110,12 +115,13 @@ spec:
       serviceAccountName: soc-clickhouse-tls
       containers:
       - name: ensure-tls
-        image: {{ .Values.images.kubectl | quote }}
+        image: {{ $tlsImg | quote }}
         command:
         - /bin/sh
         - -c
         - |
           set -eu
+          command -v openssl >/dev/null
           CHI=forensic-soc-db
           SERVER=forensic-soc-db-tls
           DAYS=365
@@ -133,11 +139,51 @@ spec:
 
           has() { kubectl -n "$1" get secret "$2" >/dev/null 2>&1; }
 
+          ensure_dx_server_tls_standalone() {
+            if has "$HONEY_NS" dx-server-tls; then
+              echo "dx-server-tls: $HONEY_NS/dx-server-tls already present"
+              return 0
+            fi
+            umask 077
+            d=$(mktemp -d)
+            cat > "$d/ca.ext" <<EXT
+          basicConstraints=critical,CA:TRUE,pathlen:0
+          keyUsage=critical,keyCertSign
+          subjectKeyIdentifier=hash
+          EXT
+            cat > "$d/dx-server.ext" <<EXT
+          basicConstraints=CA:FALSE
+          keyUsage=digitalSignature
+          extendedKeyUsage=serverAuth
+          authorityKeyIdentifier=keyid
+          subjectAltName=DNS:dx-daemon,DNS:dx-daemon.$HONEY_NS,DNS:dx-daemon.$HONEY_NS.svc,DNS:dx-daemon.$HONEY_NS.svc.$CLUSTER_DOMAIN,DNS:localhost,IP:127.0.0.1
+          EXT
+            openssl ecparam -name prime256v1 -genkey -noout -out "$d/ca.key"
+            openssl req -new -key "$d/ca.key" -subj "/CN=dx-daemon server CA" -out "$d/ca.csr"
+            openssl x509 -req -in "$d/ca.csr" -signkey "$d/ca.key" -days "$DAYS" -extfile "$d/ca.ext" -out "$d/ca.crt" 2>/dev/null
+            openssl ecparam -name prime256v1 -genkey -noout -out "$d/tls.key"
+            openssl req -new -key "$d/tls.key" -subj "/CN=dx-daemon.$HONEY_NS.svc.$CLUSTER_DOMAIN" -out "$d/tls.csr"
+            openssl x509 -req -in "$d/tls.csr" -CA "$d/ca.crt" -CAkey "$d/ca.key" -CAcreateserial \
+              -days "$DAYS" -extfile "$d/dx-server.ext" -out "$d/tls.crt" 2>/dev/null
+            rm -f "$d/ca.key"
+            kubectl -n "$HONEY_NS" create secret generic dx-server-tls \
+              --from-file=tls.crt="$d/tls.crt" --from-file=tls.key="$d/tls.key" --from-file=ca.crt="$d/ca.crt" \
+              --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+            rm -rf "${d:?}"
+            echo "dx-server-tls: created $HONEY_NS/dx-server-tls"
+          }
+
+          if [ "$DEPLOY_CH" != "true" ]; then
+            ensure_dx_server_tls_standalone
+            exit 0
+          fi
+
           if has "$CH_NS" "$SERVER"; then
             authority=$(kubectl -n "$CH_NS" get secret "$SERVER" -o jsonpath='{.data.ca\.crt}' | base64 -d \
-              | openssl x509 -noout -subject -nameopt RFC2253 2>/dev/null | sed 's/^subject= *//')
+              | openssl x509 -noout -subject -nameopt RFC2253 | sed 's/^subject= *//')
             if [ "$authority" != "$OWN" ]; then
-              echo "ClickHouse certificates: $CH_NS/$SERVER is from another authority and is left as it is"
+              echo "ClickHouse certificates: $CH_NS/$SERVER is from another authority ($authority) and is left as it is"
+              ensure_dx_server_tls_standalone
               exit 0
             fi
           fi
@@ -230,6 +276,10 @@ spec:
             echo "ClickHouse, dx-daemon, and Pixie pods restarted with the new certificates"
           fi
         env:
+        - name: HOME
+          value: "/tmp"
+        - name: DEPLOY_CH
+          value: {{ .Values.clickhouse.deployOperator | quote }}
         - name: CH_NS
           value: {{ .Values.namespaces.clickhouse | quote }}
         - name: PL_NS
