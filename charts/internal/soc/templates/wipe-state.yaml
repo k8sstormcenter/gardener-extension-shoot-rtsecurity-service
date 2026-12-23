@@ -181,6 +181,7 @@ spec:
 
           RESUMED=false
           PAUSED=false
+          WIPE_WARNINGS=""
           AE_PAUSE_KEY="soc.k8sstormcenter.com/ae-wipe-paused"
           DX_PAUSE_KEY="soc.k8sstormcenter.com/dx-wipe-paused"
           LEDGER_NAME="soc-wipe-state-ledger"
@@ -202,6 +203,7 @@ spec:
           data:
             db_wiped: ""
             completed: ""
+            warnings: ""
           EOF
           }
 
@@ -287,6 +289,12 @@ spec:
               i=$((i + 1))
             done
             echo "warning: ds/${ns}/${ds} desiredNumberScheduled still 0 after 60s" >&2
+            if [ -n "$WIPE_WARNINGS" ]; then
+              WIPE_WARNINGS="${WIPE_WARNINGS}, ${ds} not scheduled"
+            else
+              WIPE_WARNINGS="${ds} not scheduled"
+            fi
+            ledger_add warnings "${WIPE_GEN}:${ds}-not-scheduled"
           }
 
           resume_daemons_ordered() {
@@ -428,28 +436,40 @@ spec:
             echo "deleting learned ContainerProfiles, RogueArtifacts, and non-User RuntimeProfiles"
             if kubectl api-resources --api-group=spdx.softwarecomposition.kubescape.io -o name 2>/dev/null | grep -qx 'containerprofiles.spdx.softwarecomposition.kubescape.io'; then
               kubectl delete containerprofiles.spdx.softwarecomposition.kubescape.io --all -A --ignore-not-found || true
+            else
+              echo "CRD containerprofiles.spdx.softwarecomposition.kubescape.io not found or not readable; skipping"
             fi
             if kubectl api-resources --api-group=profiles.sbob -o name 2>/dev/null | grep -qx 'rogueartifacts.profiles.sbob'; then
               kubectl delete rogueartifacts.profiles.sbob --all -A --ignore-not-found || true
+            else
+              echo "CRD rogueartifacts.profiles.sbob not found or not readable; skipping"
             fi
             if kubectl api-resources --api-group=profiles.sbob -o name 2>/dev/null | grep -qx 'runtimeprofiles.profiles.sbob'; then
               kubectl get runtimeprofiles.profiles.sbob -A \
                 -o jsonpath='{range .items[*]}{.metadata.namespace}{"|"}{.metadata.name}{"|"}{.metadata.labels.app\.kubernetes\.io/managed-by}{"|"}{.metadata.annotations.profiles\.sbob/managed-by}{"|"}{.metadata.annotations.sbob/managed-by}{"|"}{.metadata.annotations.profiles\.sbob/status}{"|"}{.metadata.annotations.sbob/status}{"\n"}{end}' \
                 | while IFS='|' read -r rp_ns rp_name lbl_managed managed_by managed_by_alt rp_status rp_status_alt; do
                     [ -z "$rp_name" ] && continue
-                    owner="${lbl_managed:-${managed_by:-$managed_by_alt}}"
+                    case "|$lbl_managed|$managed_by|$managed_by_alt|" in
+                      *"|User|"*) continue ;;
+                    esac
                     eff_status="${rp_status:-$rp_status_alt}"
-                    if [ "$owner" != "User" ] && [ -n "$eff_status" ]; then
+                    if [ -n "$eff_status" ]; then
                       kubectl -n "$rp_ns" delete runtimeprofiles.profiles.sbob "$rp_name" --ignore-not-found || true
                     fi
                   done
+            else
+              echo "CRD runtimeprofiles.profiles.sbob not found or not readable; skipping"
             fi
           fi
 
           # Step 5: Resume adaptive-export first (recreates tables & views), then dx-daemon, and record completion.
           resume_daemons_ordered
           ledger_add completed "$WIPE_GEN"
-          echo "wipe-state generation ${WIPE_GEN} (${WIPE_GEN_HASH}) complete"
+          if [ -n "$WIPE_WARNINGS" ]; then
+            echo "wipe-state generation ${WIPE_GEN} (${WIPE_GEN_HASH}) completed, ${WIPE_WARNINGS}"
+          else
+            echo "wipe-state generation ${WIPE_GEN} (${WIPE_GEN_HASH}) complete"
+          fi
         env:
         - name: WIPE_GEN
           value: {{ .Values.wipeState.generation | quote }}
