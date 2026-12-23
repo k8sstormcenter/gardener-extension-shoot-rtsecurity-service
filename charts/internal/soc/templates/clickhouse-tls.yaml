@@ -10,10 +10,11 @@ native TLS (9440), HTTPS (8443), and dx-daemon (:9099):
   - <pixie>/adaptive-export-clickhouse-tls     (CN ingest_writer)
   - <honey>/dx-clickhouse-tls                  (CN dx_reader)
   - <honey>/dx-server-tls                      (serverAuth for dx-daemon :9099)
+  - <pixie>/dx-scrubber-ca                     (ca.crt verifying dx-daemon :9099 from query-broker)
   - <clickhouse>/soc-schema-clickhouse-tls     (CN ingest_writer, for soc-clickhouse-schema)
 
 Leaves ClickHouse certificates from another authority untouched while still ensuring
-<honey>/dx-server-tls exists; idempotent across reconciles.
+<honey>/dx-server-tls and <pixie>/dx-scrubber-ca exist and renew; idempotent across reconciles.
 */}}
 ---
 apiVersion: v1
@@ -46,6 +47,7 @@ subjects:
 - kind: ServiceAccount
   name: soc-clickhouse-tls
   namespace: {{ $jobNs }}
+{{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -70,7 +72,6 @@ subjects:
 - kind: ServiceAccount
   name: soc-clickhouse-tls
   namespace: {{ $jobNs }}
-{{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -103,7 +104,7 @@ metadata:
     # mode: Ignore would skip creation, so a new Job name never runs; ignore=true
     # creates the Job once and never updates it.
     resources.gardener.cloud/ignore: "true"
-  name: soc-clickhouse-tls-{{ printf "v4|%s|%v|%s|%s|%s|%s" $tlsImg .Values.clickhouse.deployOperator .Values.namespaces.clickhouse .Values.namespaces.pixie .Values.namespaces.honey (.Values.clusterDomain | default "cluster.local") | sha256sum | trunc 8 }}
+  name: soc-clickhouse-tls-{{ printf "v5|%s|%v|%s|%s|%s|%s" $tlsImg .Values.clickhouse.deployOperator .Values.namespaces.clickhouse .Values.namespaces.pixie .Values.namespaces.honey (.Values.clusterDomain | default "cluster.local") | sha256sum | trunc 8 }}
   namespace: {{ $jobNs }}
 spec:
   backoffLimit: 30
@@ -139,10 +140,40 @@ spec:
 
           has() { kubectl -n "$1" get secret "$2" >/dev/null 2>&1; }
 
+          put_scrubber_ca() {
+            kubectl -n "$PL_NS" create secret generic dx-scrubber-ca \
+              --from-file=ca.crt="$1" \
+              --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+          }
+
+          sync_scrubber_ca_from_dx() {
+            d=$(mktemp -d)
+            kubectl -n "$HONEY_NS" get secret dx-server-tls -o jsonpath='{.data.ca\.crt}' | base64 -d > "$d/ca.crt"
+            put_scrubber_ca "$d/ca.crt"
+            rm -rf "${d:?}"
+          }
+
           ensure_dx_server_tls_standalone() {
+            was_present=false
             if has "$HONEY_NS" dx-server-tls; then
-              echo "dx-server-tls: $HONEY_NS/dx-server-tls already present"
-              return 0
+              was_present=true
+              if kubectl -n "$HONEY_NS" get secret dx-server-tls -o jsonpath='{.data.tls\.crt}' | base64 -d \
+                | openssl x509 -noout -checkend $((RENEW_DAYS * 86400)) >/dev/null 2>&1; then
+                dx_ca=$(kubectl -n "$HONEY_NS" get secret dx-server-tls -o jsonpath='{.data.ca\.crt}')
+                pl_ca=""
+                if has "$PL_NS" dx-scrubber-ca; then
+                  pl_ca=$(kubectl -n "$PL_NS" get secret dx-scrubber-ca -o jsonpath='{.data.ca\.crt}')
+                fi
+                if [ -n "$dx_ca" ] && [ "$dx_ca" = "$pl_ca" ]; then
+                  echo "dx-server-tls: $HONEY_NS/dx-server-tls and $PL_NS/dx-scrubber-ca present and valid"
+                  return 0
+                fi
+                sync_scrubber_ca_from_dx
+                kubectl -n "$PL_NS" delete pod -l "name=vizier-query-broker" --ignore-not-found --wait=false >/dev/null
+                echo "dx-server-tls: synced $PL_NS/dx-scrubber-ca from existing $HONEY_NS/dx-server-tls"
+                return 0
+              fi
+              echo "dx-server-tls: $HONEY_NS/dx-server-tls ends within $RENEW_DAYS days, rotating"
             fi
             umask 077
             d=$(mktemp -d)
@@ -169,8 +200,14 @@ spec:
             kubectl -n "$HONEY_NS" create secret generic dx-server-tls \
               --from-file=tls.crt="$d/tls.crt" --from-file=tls.key="$d/tls.key" --from-file=ca.crt="$d/ca.crt" \
               --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+            put_scrubber_ca "$d/ca.crt"
             rm -rf "${d:?}"
-            echo "dx-server-tls: created $HONEY_NS/dx-server-tls"
+            echo "dx-server-tls: created $HONEY_NS/dx-server-tls and $PL_NS/dx-scrubber-ca"
+            if $was_present; then
+              kubectl -n "$HONEY_NS" delete pod -l "app=dx-daemon" --ignore-not-found --wait=false >/dev/null
+              kubectl -n "$PL_NS" delete pod -l "name=vizier-query-broker" --ignore-not-found --wait=false >/dev/null
+              echo "dx-server-tls: restarted dx-daemon and vizier-query-broker"
+            fi
           }
 
           if [ "$DEPLOY_CH" != "true" ]; then
@@ -200,7 +237,13 @@ spec:
             if $complete \
               && kubectl -n "$CH_NS" get secret "$SERVER" -o jsonpath='{.data.tls\.crt}' | base64 -d \
               | openssl x509 -noout -checkend $((RENEW_DAYS * 86400)) >/dev/null 2>&1; then
-              echo "ClickHouse certificates: all present and valid"
+              if ! has "$PL_NS" dx-scrubber-ca; then
+                sync_scrubber_ca_from_dx
+                kubectl -n "$PL_NS" delete pod -l "name=vizier-query-broker" --ignore-not-found --wait=false >/dev/null
+                echo "ClickHouse certificates: synced $PL_NS/dx-scrubber-ca"
+              else
+                echo "ClickHouse certificates: all present and valid"
+              fi
               exit 0
             fi
             echo "ClickHouse certificates: one is missing or ends within $RENEW_DAYS days, making all anew"
@@ -267,6 +310,7 @@ spec:
             sec=$(echo "$entry" | cut -d: -f3)
             put "$ns" "$sec" "$user"
           done
+          put_scrubber_ca ca.crt
           echo "ClickHouse certificates created"
 
           if $renewal; then
