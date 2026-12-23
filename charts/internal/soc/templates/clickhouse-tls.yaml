@@ -34,7 +34,7 @@ rules:
   verbs: [get, create, patch, update]
 - apiGroups: [""]
   resources: [pods]
-  verbs: [get, list, delete]
+  verbs: [get, list, watch, delete]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -58,7 +58,7 @@ rules:
   verbs: [get, create, patch, update]
 - apiGroups: [""]
   resources: [pods]
-  verbs: [get, list, delete]
+  verbs: [get, list, watch, delete]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -83,7 +83,7 @@ rules:
   verbs: [get, create, patch, update]
 - apiGroups: [""]
   resources: [pods]
-  verbs: [get, list, delete]
+  verbs: [get, list, watch, delete]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -103,7 +103,7 @@ metadata:
     # mode: Ignore would skip creation, so a new Job name never runs; ignore=true
     # creates the Job once and never updates it.
     resources.gardener.cloud/ignore: "true"
-  name: soc-clickhouse-tls-{{ printf "v3|%s|%v|%s|%s|%s|%s" $tlsImg .Values.clickhouse.deployOperator .Values.namespaces.clickhouse .Values.namespaces.pixie .Values.namespaces.honey (.Values.clusterDomain | default "cluster.local") | sha256sum | trunc 8 }}
+  name: soc-clickhouse-tls-{{ printf "v4|%s|%v|%s|%s|%s|%s" $tlsImg .Values.clickhouse.deployOperator .Values.namespaces.clickhouse .Values.namespaces.pixie .Values.namespaces.honey (.Values.clusterDomain | default "cluster.local") | sha256sum | trunc 8 }}
   namespace: {{ $jobNs }}
 spec:
   backoffLimit: 30
@@ -270,9 +270,9 @@ spec:
           echo "ClickHouse certificates created"
 
           if $renewal; then
-            kubectl -n "$CH_NS" delete pod -l "clickhouse.altinity.com/chi=$CHI" --ignore-not-found >/dev/null
-            kubectl -n "$HONEY_NS" delete pod -l "app=dx-daemon" --ignore-not-found >/dev/null
-            kubectl -n "$PL_NS" delete pod -l "name in (vizier-pem,kelvin,vizier-query-broker,adaptive-export)" --ignore-not-found >/dev/null
+            kubectl -n "$CH_NS" delete pod -l "clickhouse.altinity.com/chi=$CHI" --ignore-not-found --wait=false >/dev/null
+            kubectl -n "$HONEY_NS" delete pod -l "app=dx-daemon" --ignore-not-found --wait=false >/dev/null
+            kubectl -n "$PL_NS" delete pod -l "name in (vizier-pem,kelvin,vizier-query-broker,adaptive-export)" --ignore-not-found --wait=false >/dev/null
             echo "ClickHouse, dx-daemon, and Pixie pods restarted with the new certificates"
           fi
         env:
