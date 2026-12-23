@@ -6,7 +6,10 @@
 // single owner of defaults and this type only carries overrides.
 package v1alpha1
 
-import metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+import (
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+)
 
 const (
 	GroupVersion = "rtsecurity.extensions.gardener.cloud/v1alpha1"
@@ -29,8 +32,9 @@ type SOCConfig struct {
 	Profiles    *Profiles    `json:"profiles,omitempty"`
 	Target      *Target      `json:"target,omitempty"`
 	Components  *Components  `json:"components,omitempty"`
-	Credentials *Credentials `json:"credentials,omitempty"`
-	WipeState   *WipeState   `json:"wipeState,omitempty"`
+	Credentials *Credentials        `json:"credentials,omitempty"`
+	Tolerations []corev1.Toleration `json:"tolerations,omitempty"`
+	WipeState   *WipeState          `json:"wipeState,omitempty"`
 	// Image overrides keyed like values.images (pixieOperator, nodeAgent, ...).
 	Images map[string]string `json:"images,omitempty"`
 }
@@ -167,8 +171,11 @@ type Credentials struct {
 
 // WipeState configures a declarative one-shot state reset. A non-empty Generation
 // creates a one-shot Job whose name hashes Generation so it runs once per token.
+// Recorded must be true whenever Generation is non-empty.
 type WipeState struct {
 	Generation      *string `json:"generation,omitempty"`
+	Recorded        *bool   `json:"recorded,omitempty"`
+	MaxDatabaseGiB  *int    `json:"maxDatabaseGiB,omitempty"`
 	ForensicDB      *bool   `json:"forensicDb,omitempty"`
 	PixieMetadata   *bool   `json:"pixieMetadata,omitempty"`
 	LearnedProfiles *bool   `json:"learnedProfiles,omitempty"`

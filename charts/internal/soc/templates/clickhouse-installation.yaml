@@ -81,13 +81,15 @@ spec:
       forensic_analyst/max_execution_time: "90"
       forensic_analyst/max_threads: "2"
       forensic_analyst/max_concurrent_queries_for_user: "24"
-      # Memory: the container limit is 6Gi and the server keeps ~90% of it.
+      # Memory: defaults are requests.memory: 512Mi and limits.memory: 3Gi
+      # (~2.7 GiB max_server_memory_usage, with mark_cache_size bounded to 128Mi);
+      # raise limits.memory to 6Gi on 16+ GiB nodes.
       # 24 concurrent analyst queries at 4 GB each is 96 GB of allowed
-      # allocation on a 5.4 GB server — one browser tab of auto-refreshing
-      # profile panels OOMKilled the container on 2026-09-10. A query that
-      # exceeds its cap fails with MEMORY_LIMIT_EXCEEDED; the server, every
-      # insert and every other query continue. The largest known view read
-      # (dx_profiles__latest over every generation) is 82 MiB.
+      # allocation — one browser tab of auto-refreshing profile panels OOMKilled
+      # the container on 2026-09-10. A query that exceeds its cap fails with
+      # MEMORY_LIMIT_EXCEEDED; the server, every insert and every other query
+      # continue. The largest known view read (dx_profiles__latest over every
+      # generation) is 82 MiB.
       forensic_analyst/max_memory_usage: "536870912"
       forensic_analyst/max_memory_usage_for_user: "1073741824"
 
@@ -127,7 +129,7 @@ spec:
       ingest_writer/ssl_certificates/common_name: ingest_writer
       ingest_writer/networks/ip: "::/0"
       ingest_writer/quota: default
-      ingest_writer/grants/query: "GRANT SELECT, INSERT, ALTER, CREATE DATABASE, DROP DATABASE, CREATE TABLE, CREATE VIEW, DROP TABLE, DROP VIEW ON forensic_db.*"
+      ingest_writer/grants/query: "GRANT SELECT, INSERT, ALTER, CREATE DATABASE, CREATE TABLE, CREATE VIEW, DROP TABLE, DROP VIEW ON forensic_db.*"
 
       # dx reads forensic_db and writes nothing; its rows go through the export.
       dx_reader/profile: dx_reader

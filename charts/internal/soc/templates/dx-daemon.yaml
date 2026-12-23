@@ -458,6 +458,7 @@ degrading it. A host binding nothing in the chart dials is not worth that.
               expirationSeconds: 600
               path: token
       terminationGracePeriodSeconds: 35
-      tolerations:
-      - operator: Exists
+      {{- with .Values.aedx.tolerations }}
+      tolerations: {{- toYaml . | nindent 6 }}
+      {{- end }}
 {{- end }}

@@ -403,7 +403,7 @@ dx:
       memory: 128Mi
     limits:
       cpu: "1"
-      memory: 768Mi
+      memory: 1536Mi
   # Attack suite for the proof KPI; empty = the bundled redis suite (files/proof-suite.yaml).
   proofSuite: ""
   # Host binding for the findings receiver. Empty = none, which is the default: nothing in
@@ -446,12 +446,19 @@ bobAutoSBoB:
       cpu: 500m
       memory: 1Gi
 
+aedx:
+  # Common tolerations applied to both adaptive-export and dx-daemon DaemonSets.
+  tolerations: []
+
 # Declarative one-shot state reset. Empty generation renders nothing. Setting a
-# non-empty generation token (e.g. "2026-12-23-clean1") creates a one-shot Job
-# annotated resources.gardener.cloud/ignore: "true" whose name hashes generation,
-# so it executes once for that token and never repeats on GRM syncs unless bumped.
+# non-empty generation token (e.g. "2026-12-23-clean1") with recorded: true creates
+# a one-shot Job annotated resources.gardener.cloud/ignore: "true" whose name hashes
+# generation, so it executes once for that token and never repeats on GRM syncs
+# unless bumped.
 wipeState:
   generation: ""
+  recorded: false
+  maxDatabaseGiB: 10
   forensicDb: true
   pixieMetadata: true
   learnedProfiles: false

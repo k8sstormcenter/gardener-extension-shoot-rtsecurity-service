@@ -1,13 +1,16 @@
 {{- if .Values.wipeState.generation }}
+{{- if not .Values.wipeState.recorded }}
+{{- fail "wipeState.generation requires wipeState.recorded=true" }}
+{{- end }}
+{{- if and .Values.wipeState.forensicDb (not .Values.clickhouse.deployOperator) }}
+{{- fail "wipeState.forensicDb is only supported for shoot-local ClickHouse; central ClickHouse databases must not be dropped from a shoot" }}
+{{- end }}
 {{- $genHash := (.Values.wipeState.generation | toString | sha256sum | trunc 8) }}
 {{- $jobNs := ternary .Values.namespaces.clickhouse .Values.namespaces.pixie .Values.clickhouse.deployOperator }}
-{{- $chSecret := ternary "soc-schema-clickhouse-tls" "adaptive-export-clickhouse-tls" .Values.clickhouse.deployOperator }}
 {{/*
-Declarative one-shot state reset Job gated on wipeState.generation.
-In local ClickHouse mode the Job runs in namespaces.clickhouse and mounts
-soc-schema-clickhouse-tls; in central mode it runs in namespaces.pixie and
-mounts adaptive-export-clickhouse-tls (both carry CN ingest_writer, which is
-scoped to forensic_db.* only so scan_* databases are never touched).
+Declarative one-shot state reset Job gated on wipeState.generation and wipeState.recorded.
+Only shoot-local ClickHouse databases may be dropped (via a self-deleting pods/exec Role
+in namespaces.clickhouse); ingest_writer never holds DROP DATABASE.
 */}}
 ---
 apiVersion: v1
@@ -28,6 +31,13 @@ rules:
 - apiGroups: [""]
   resources: [pods]
   verbs: [get, list, watch, create, delete]
+- apiGroups: [""]
+  resources: [configmaps]
+  verbs: [create]
+- apiGroups: [""]
+  resources: [configmaps]
+  resourceNames: [soc-wipe-state-ledger]
+  verbs: [get, patch, update]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -69,6 +79,44 @@ subjects:
 - kind: ServiceAccount
   name: soc-wipe-state
   namespace: {{ $jobNs }}
+{{- if and .Values.wipeState.forensicDb .Values.clickhouse.deployOperator }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: soc-wipe-state-ch-{{ $genHash }}
+  namespace: {{ .Values.namespaces.clickhouse }}
+  annotations:
+    # ignore=true creates the temporary exec RBAC once for this generation hash and never recreates it after self-deletion.
+    resources.gardener.cloud/ignore: "true"
+rules:
+- apiGroups: [""]
+  resources: [pods]
+  verbs: [get, list]
+- apiGroups: [""]
+  resources: [pods/exec]
+  verbs: [create]
+- apiGroups: ["rbac.authorization.k8s.io"]
+  resources: [roles, rolebindings]
+  resourceNames: [soc-wipe-state-ch-{{ $genHash }}]
+  verbs: [delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: soc-wipe-state-ch-{{ $genHash }}
+  namespace: {{ .Values.namespaces.clickhouse }}
+  annotations:
+    resources.gardener.cloud/ignore: "true"
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: soc-wipe-state-ch-{{ $genHash }}
+subjects:
+- kind: ServiceAccount
+  name: soc-wipe-state
+  namespace: {{ $jobNs }}
+{{- end }}
 {{- if .Values.wipeState.learnedProfiles }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
@@ -125,7 +173,58 @@ spec:
           set -eu
 
           RESUMED=false
+          PAUSED=false
           PAUSE_KEY="soc.k8sstormcenter.com/wipe-paused"
+          LEDGER_NAME="soc-wipe-state-ledger"
+
+          ensure_ledger() {
+            if kubectl -n "$PL_NS" get cm "$LEDGER_NAME" >/dev/null 2>&1; then
+              return 0
+            fi
+            kubectl -n "$PL_NS" apply -f - <<EOF
+          apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: ${LEDGER_NAME}
+            namespace: ${PL_NS}
+            annotations:
+              resources.gardener.cloud/keep-object: "true"
+              helm.sh/resource-policy: "keep"
+          data:
+            db_wiped: ""
+            completed: ""
+          EOF
+          }
+
+          ledger_has() {
+            field="$1"
+            token="$2"
+            val=$(kubectl -n "$PL_NS" get cm "$LEDGER_NAME" -o "jsonpath={.data.${field}}" 2>/dev/null || true)
+            [ -n "$val" ] || return 1
+            printf '%s\n' "$val" | tr ',' '\n' | grep -Fxq "$token"
+          }
+
+          ledger_add() {
+            field="$1"
+            token="$2"
+            ensure_ledger
+            if ledger_has "$field" "$token"; then
+              return 0
+            fi
+            cur=$(kubectl -n "$PL_NS" get cm "$LEDGER_NAME" -o "jsonpath={.data.${field}}" 2>/dev/null || true)
+            if [ -n "$cur" ]; then
+              next="${cur},${token}"
+            else
+              next="${token}"
+            fi
+            kubectl -n "$PL_NS" patch cm "$LEDGER_NAME" --type=merge -p "{\"data\":{\"${field}\":\"${next}\"}}"
+          }
+
+          delete_ch_rbac() {
+            if [ "$WIPE_FORENSIC_DB" = "true" ]; then
+              kubectl -n "$CH_NS" delete rolebinding,role "soc-wipe-state-ch-${WIPE_GEN_HASH}" --ignore-not-found >/dev/null 2>&1 || true
+            fi
+          }
 
           wait_pods_gone() {
             ns="$1"
@@ -148,6 +247,18 @@ spec:
               return 0
             fi
             RESUMED=true
+            delete_ch_rbac
+            if [ "$PIXIE_ENABLED" = "true" ] && [ "$PIXIE_MODE" != "standalone-pem" ]; then
+              meta_replicas=$(kubectl -n "$PL_NS" get sts vizier-metadata -o jsonpath='{.spec.replicas}' 2>/dev/null || true)
+              if [ "$meta_replicas" = "0" ]; then
+                echo "scaling sts/vizier-metadata in $PL_NS back to 1"
+                kubectl -n "$PL_NS" scale sts/vizier-metadata --replicas=1 || true
+                kubectl -n "$PL_NS" rollout status sts/vizier-metadata --timeout=180s || true
+              fi
+            fi
+            if [ "$PAUSED" != "true" ]; then
+              return 0
+            fi
             if [ "$AE_ENABLED" = "true" ]; then
               echo "resuming ds/adaptive-export in $PL_NS"
               kubectl -n "$PL_NS" patch ds adaptive-export --type=merge -p "{\"spec\":{\"template\":{\"spec\":{\"nodeSelector\":{\"$PAUSE_KEY\":null}}}}}" || true
@@ -160,9 +271,18 @@ spec:
             fi
           }
 
+          # Exit immediately if this exact generation token already completed.
+          ensure_ledger
+          if ledger_has completed "$WIPE_GEN"; then
+            echo "wipe-state generation ${WIPE_GEN} (${WIPE_GEN_HASH}) already completed; exiting 0"
+            delete_ch_rbac
+            exit 0
+          fi
+
           trap resume_daemons EXIT
 
           # Step 1: Pause writers (dx-daemon and adaptive-export).
+          PAUSED=true
           if [ "$DX_ENABLED" = "true" ]; then
             echo "pausing ds/dx-daemon in $HONEY_NS"
             kubectl -n "$HONEY_NS" patch ds dx-daemon --type=merge -p "{\"spec\":{\"template\":{\"spec\":{\"nodeSelector\":{\"$PAUSE_KEY\":\"true\"}}}}}"
@@ -174,31 +294,48 @@ spec:
             wait_pods_gone "$PL_NS" "name=adaptive-export"
           fi
 
-          # Step 2: Drop ONLY forensic_db (never scan_* databases).
+          # Step 2: Drop ONLY shoot-local forensic_db (never central ClickHouse or scan_* databases).
           if [ "$WIPE_FORENSIC_DB" = "true" ]; then
-            ch_query() {
-              curl --fail --silent --show-error \
-                --cacert /etc/ch-client/ca.crt \
-                --cert /etc/ch-client/tls.crt \
-                --key /etc/ch-client/tls.key \
-                "https://${CH_HOST}:8443/?user=${CH_USER}" \
-                --data-binary "$1"
-            }
-            until ch_query "SELECT 1" >/dev/null 2>&1; do
-              echo "waiting for $CH_HOST:8443"
-              sleep 5
-            done
-            echo "dropping forensic_db on $CH_HOST"
-            ch_query "DROP DATABASE IF EXISTS forensic_db SYNC"
-            ch_query "CREATE DATABASE IF NOT EXISTS forensic_db"
-            if [ -f /schema/schema.sql ]; then
-              echo "re-applying base ClickHouse schema from /schema/schema.sql"
-              awk 'BEGIN{RS=";"} {gsub(/^[[:space:]]+|[[:space:]]+$/,""); if(length($0)>0){ fn=sprintf("/tmp/stmt_%03d.sql", ++n); print $0 > fn; close(fn) }}' /schema/schema.sql
-              for f in /tmp/stmt_*.sql; do
-                [ -f "$f" ] || continue
-                ch_query "$(cat "$f")"
+            if ledger_has db_wiped "$WIPE_GEN"; then
+              echo "forensic_db already wiped for generation ${WIPE_GEN}; skipping DROP DATABASE"
+              delete_ch_rbac
+            else
+              CH_POD=""
+              i=0
+              while [ "$i" -lt 60 ]; do
+                CH_POD=$(kubectl -n "$CH_NS" get pods -l clickhouse.altinity.com/chi=forensic-soc-db -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
+                if [ -n "$CH_POD" ] && kubectl -n "$CH_NS" exec "$CH_POD" -- clickhouse-client --query "SELECT 1" >/dev/null 2>&1; then
+                  break
+                fi
+                echo "waiting for ClickHouse pod in $CH_NS"
+                sleep 5
+                i=$((i + 1))
               done
-              rm -f /tmp/stmt_*.sql
+              if [ -z "$CH_POD" ]; then
+                echo "failed to locate ready ClickHouse pod in $CH_NS" >&2
+                exit 1
+              fi
+              MAX_DB_BYTES=$((MAX_DB_GIB * 1073741824))
+              DB_BYTES=$(kubectl -n "$CH_NS" exec "$CH_POD" -- clickhouse-client --query "SELECT toUInt64(coalesce(sum(bytes_on_disk), 0)) FROM system.parts WHERE database = 'forensic_db'" | tr -d '[:space:]')
+              case "$DB_BYTES" in
+                ''|*[!0-9]*)
+                  echo "failed to read forensic_db size: '$DB_BYTES'" >&2
+                  exit 1
+                  ;;
+              esac
+              if [ "$DB_BYTES" -gt "$MAX_DB_BYTES" ]; then
+                echo "refusing to drop forensic_db: size ${DB_BYTES} bytes exceeds maxDatabaseGiB=${MAX_DB_GIB} (${MAX_DB_BYTES} bytes)" >&2
+                exit 1
+              fi
+              echo "dropping forensic_db on $CH_NS/$CH_POD (${DB_BYTES} bytes <= ${MAX_DB_BYTES})"
+              kubectl -n "$CH_NS" exec "$CH_POD" -- clickhouse-client --query "DROP DATABASE IF EXISTS forensic_db SYNC"
+              ledger_add db_wiped "$WIPE_GEN"
+              kubectl -n "$CH_NS" exec "$CH_POD" -- clickhouse-client --query "CREATE DATABASE IF NOT EXISTS forensic_db"
+              if [ -f /schema/schema.sql ]; then
+                echo "re-applying base ClickHouse schema from /schema/schema.sql"
+                kubectl -n "$CH_NS" exec -i "$CH_POD" -- clickhouse-client --multiquery < /schema/schema.sql
+              fi
+              delete_ch_rbac
             fi
           fi
 
@@ -262,10 +399,13 @@ spec:
                 done
           fi
 
-          # Step 5: Resume adaptive-export first (recreates tables & views), then dx-daemon.
+          # Step 5: Resume adaptive-export first (recreates tables & views), then dx-daemon, and record completion.
           resume_daemons
-          echo "wipe-state generation ${WIPE_GEN_HASH} complete"
+          ledger_add completed "$WIPE_GEN"
+          echo "wipe-state generation ${WIPE_GEN} (${WIPE_GEN_HASH}) complete"
         env:
+        - name: WIPE_GEN
+          value: {{ .Values.wipeState.generation | quote }}
         - name: WIPE_GEN_HASH
           value: {{ $genHash | quote }}
         - name: KUBECTL_IMAGE
@@ -274,10 +414,10 @@ spec:
           value: {{ .Values.namespaces.pixie | quote }}
         - name: HONEY_NS
           value: {{ .Values.namespaces.honey | quote }}
-        - name: CH_HOST
-          value: {{ include "soc.clickhouse.host" . | quote }}
-        - name: CH_USER
-          value: {{ .Values.clickhouse.ingest.user | quote }}
+        - name: CH_NS
+          value: {{ .Values.namespaces.clickhouse | quote }}
+        - name: MAX_DB_GIB
+          value: {{ .Values.wipeState.maxDatabaseGiB | default 10 | quote }}
         - name: AE_ENABLED
           value: {{ .Values.adaptiveExport.enabled | quote }}
         - name: DX_ENABLED
@@ -292,27 +432,17 @@ spec:
           value: {{ .Values.wipeState.pixieMetadata | quote }}
         - name: WIPE_LEARNED_PROFILES
           value: {{ .Values.wipeState.learnedProfiles | quote }}
-        {{- if .Values.wipeState.forensicDb }}
+        {{- if and .Values.wipeState.forensicDb .Values.clickhouse.deployOperator }}
         volumeMounts:
-        - name: ch-client
-          mountPath: /etc/ch-client
-          readOnly: true
-        {{- if .Values.clickhouse.deployOperator }}
         - name: schema
           mountPath: /schema
           readOnly: true
         {{- end }}
-        {{- end }}
-      {{- if .Values.wipeState.forensicDb }}
+      {{- if and .Values.wipeState.forensicDb .Values.clickhouse.deployOperator }}
       volumes:
-      - name: ch-client
-        secret:
-          secretName: {{ $chSecret }}
-      {{- if .Values.clickhouse.deployOperator }}
       - name: schema
         configMap:
           name: soc-clickhouse-schema-{{ printf "%s|%s|%v" .Values.images.clickhouseServer .Values.namespaces.clickhouse .Values.clickhouse.alertRetentionDays | sha256sum | trunc 8 }}
           optional: true
-      {{- end }}
       {{- end }}
 {{- end }}

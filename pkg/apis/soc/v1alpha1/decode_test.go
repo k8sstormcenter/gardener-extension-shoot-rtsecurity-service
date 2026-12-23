@@ -25,8 +25,15 @@ components:
   bobAutoSBoB: false
 credentials:
   pixieApiKey: my-key-ref
+tolerations:
+  - key: security-only
+    operator: Equal
+    value: "true"
+    effect: NoSchedule
 wipeState:
   generation: 2026-12-23-clean1
+  recorded: true
+  maxDatabaseGiB: 5
   forensicDb: true
   pixieMetadata: false
   learnedProfiles: true
@@ -67,8 +74,11 @@ images:
 		t.Fatal("credentials")
 	}
 	ws := v["wipeState"].(map[string]any)
-	if ws["generation"] != "2026-12-23-clean1" || ws["forensicDb"] != true || ws["pixieMetadata"] != false || ws["learnedProfiles"] != true {
+	if ws["generation"] != "2026-12-23-clean1" || ws["recorded"] != true || ws["maxDatabaseGiB"] != 5 || ws["forensicDb"] != true || ws["pixieMetadata"] != false || ws["learnedProfiles"] != true {
 		t.Fatalf("wipeState values: %v", ws)
+	}
+	if _, ok := v["aedx"].(map[string]any)["tolerations"]; !ok {
+		t.Fatalf("expected aedx.tolerations to be set: %v", v["aedx"])
 	}
 }
 
@@ -78,6 +88,8 @@ func TestDecodeRejects(t *testing.T) {
 		"apiVersion: rtsecurity.extensions.gardener.cloud/v1alpha1\nkind: SOCConfig\ndetection: {mode: loud}\n",
 		"apiVersion: rtsecurity.extensions.gardener.cloud/v1alpha1\nkind: SOCConfig\nbogus: 1\n",
 		"apiVersion: rtsecurity.extensions.gardener.cloud/v1alpha1\nkind: SOCConfig\npixie: {mode: invalid}\n",
+		"apiVersion: rtsecurity.extensions.gardener.cloud/v1alpha1\nkind: SOCConfig\nwipeState: {generation: clean1}\n",
+		"apiVersion: rtsecurity.extensions.gardener.cloud/v1alpha1\nkind: SOCConfig\nwipeState: {generation: clean1, recorded: false}\n",
 	} {
 		if _, err := Decode([]byte(raw)); err == nil {
 			t.Errorf("accepted %q", raw)

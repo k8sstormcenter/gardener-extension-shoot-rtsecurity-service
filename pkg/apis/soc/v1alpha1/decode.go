@@ -41,6 +41,11 @@ func Decode(raw []byte) (*SOCConfig, error) {
 			return nil, fmt.Errorf("detection.mode %q: want default, alert or enforce", *cfg.Detection.Mode)
 		}
 	}
+	if cfg.WipeState != nil && cfg.WipeState.Generation != nil && *cfg.WipeState.Generation != "" {
+		if cfg.WipeState.Recorded == nil || !*cfg.WipeState.Recorded {
+			return nil, fmt.Errorf("wipeState.generation requires wipeState.recorded=true")
+		}
+	}
 	return cfg, nil
 }
 
@@ -139,11 +144,17 @@ func (c *SOCConfig) Values() map[string]any {
 			}
 		}
 	}
+	if c.Tolerations != nil {
+		set("aedx", "tolerations", c.Tolerations)
+	}
 	if w := c.WipeState; w != nil {
 		if w.Generation != nil {
 			set("wipeState", "generation", *w.Generation)
 		}
-		for k, v := range map[string]*bool{"forensicDb": w.ForensicDB, "pixieMetadata": w.PixieMetadata, "learnedProfiles": w.LearnedProfiles} {
+		if w.MaxDatabaseGiB != nil {
+			set("wipeState", "maxDatabaseGiB", *w.MaxDatabaseGiB)
+		}
+		for k, v := range map[string]*bool{"recorded": w.Recorded, "forensicDb": w.ForensicDB, "pixieMetadata": w.PixieMetadata, "learnedProfiles": w.LearnedProfiles} {
 			if v != nil {
 				set("wipeState", k, *v)
 			}

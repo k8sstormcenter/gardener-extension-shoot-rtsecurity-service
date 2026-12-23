@@ -290,6 +290,9 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       serviceAccountName: pl-adaptive-export-service-account
+      {{- with .Values.aedx.tolerations }}
+      tolerations: {{- toYaml . | nindent 6 }}
+      {{- end }}
       volumes:
       {{- if not $standalonePem }}
       - name: certs
