@@ -270,16 +270,37 @@ spec:
             kubectl label nodes --all "${AE_PAUSE_KEY}-" "${DX_PAUSE_KEY}-" >/dev/null 2>&1 || true
           }
 
+          wait_ds_scheduled() {
+            ns="$1"
+            ds="$2"
+            node_count=$(kubectl get nodes --no-headers 2>/dev/null | wc -l | tr -d ' ')
+            if [ "${node_count:-0}" = "0" ]; then
+              return 0
+            fi
+            i=0
+            while [ "$i" -lt 30 ]; do
+              desired=$(kubectl -n "$ns" get ds "$ds" -o jsonpath='{.status.desiredNumberScheduled}' 2>/dev/null || echo 0)
+              if [ "${desired:-0}" -gt 0 ]; then
+                return 0
+              fi
+              sleep 2
+              i=$((i + 1))
+            done
+            echo "warning: ds/${ns}/${ds} desiredNumberScheduled still 0 after 60s" >&2
+          }
+
           resume_daemons_ordered() {
             delete_ch_rbac
             echo "resuming ds/adaptive-export via node label removal"
             kubectl label nodes --all "${AE_PAUSE_KEY}-" >/dev/null 2>&1 || true
-            if [ "$AE_ENABLED" = "true" ]; then
+            if [ "$AE_ENABLED" = "true" ] && kubectl -n "$PL_NS" get ds adaptive-export >/dev/null 2>&1; then
+              wait_ds_scheduled "$PL_NS" adaptive-export
               kubectl -n "$PL_NS" rollout status ds/adaptive-export --timeout=180s || true
             fi
             echo "resuming ds/dx-daemon via node label removal"
             kubectl label nodes --all "${DX_PAUSE_KEY}-" >/dev/null 2>&1 || true
-            if [ "$DX_ENABLED" = "true" ]; then
+            if [ "$DX_ENABLED" = "true" ] && kubectl -n "$HONEY_NS" get ds dx-daemon >/dev/null 2>&1; then
+              wait_ds_scheduled "$HONEY_NS" dx-daemon
               kubectl -n "$HONEY_NS" rollout status ds/dx-daemon --timeout=180s || true
             fi
             RESUMED=true
@@ -405,17 +426,24 @@ spec:
           # Step 4: Optional learned profiles cleanup (never deletes managed-by=User SBoBs).
           if [ "$WIPE_LEARNED_PROFILES" = "true" ]; then
             echo "deleting learned ContainerProfiles, RogueArtifacts, and non-User RuntimeProfiles"
-            kubectl delete containerprofiles.spdx.softwarecomposition.kubescape.io --all -A --ignore-not-found || true
-            kubectl delete rogueartifacts.profiles.sbob --all -A --ignore-not-found || true
-            kubectl get runtimeprofiles.profiles.sbob -A \
-              -o jsonpath='{range .items[*]}{.metadata.namespace}{"|"}{.metadata.name}{"|"}{.metadata.annotations.profiles\.sbob/managed-by}{"|"}{.metadata.annotations.sbob/managed-by}{"|"}{.metadata.annotations.profiles\.sbob/status}{"\n"}{end}' \
-              | while IFS='|' read -r rp_ns rp_name managed_by managed_by_alt rp_status; do
-                  [ -z "$rp_name" ] && continue
-                  owner="${managed_by:-$managed_by_alt}"
-                  if [ "$owner" != "User" ] && [ -n "$rp_status" ]; then
-                    kubectl -n "$rp_ns" delete runtimeprofiles.profiles.sbob "$rp_name" --ignore-not-found || true
-                  fi
-                done
+            if kubectl api-resources --api-group=spdx.softwarecomposition.kubescape.io -o name 2>/dev/null | grep -qx 'containerprofiles.spdx.softwarecomposition.kubescape.io'; then
+              kubectl delete containerprofiles.spdx.softwarecomposition.kubescape.io --all -A --ignore-not-found || true
+            fi
+            if kubectl api-resources --api-group=profiles.sbob -o name 2>/dev/null | grep -qx 'rogueartifacts.profiles.sbob'; then
+              kubectl delete rogueartifacts.profiles.sbob --all -A --ignore-not-found || true
+            fi
+            if kubectl api-resources --api-group=profiles.sbob -o name 2>/dev/null | grep -qx 'runtimeprofiles.profiles.sbob'; then
+              kubectl get runtimeprofiles.profiles.sbob -A \
+                -o jsonpath='{range .items[*]}{.metadata.namespace}{"|"}{.metadata.name}{"|"}{.metadata.labels.app\.kubernetes\.io/managed-by}{"|"}{.metadata.annotations.profiles\.sbob/managed-by}{"|"}{.metadata.annotations.sbob/managed-by}{"|"}{.metadata.annotations.profiles\.sbob/status}{"|"}{.metadata.annotations.sbob/status}{"\n"}{end}' \
+                | while IFS='|' read -r rp_ns rp_name lbl_managed managed_by managed_by_alt rp_status rp_status_alt; do
+                    [ -z "$rp_name" ] && continue
+                    owner="${lbl_managed:-${managed_by:-$managed_by_alt}}"
+                    eff_status="${rp_status:-$rp_status_alt}"
+                    if [ "$owner" != "User" ] && [ -n "$eff_status" ]; then
+                      kubectl -n "$rp_ns" delete runtimeprofiles.profiles.sbob "$rp_name" --ignore-not-found || true
+                    fi
+                  done
+            fi
           fi
 
           # Step 5: Resume adaptive-export first (recreates tables & views), then dx-daemon, and record completion.

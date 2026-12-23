@@ -35,8 +35,8 @@ func TestChartExternalModeDefaults(t *testing.T) {
 		"profiles.sbob",
 		"name: bob-auto-sbob",
 		"DNS answer outside the profiled addresses",
-		"docker.io/tanzeee/adaptive-export:0.16.99-rc6@sha256:a9ae80f53714aa84dc35247a7716716a58caa1efe3173beb9112a8f8794359a9",
-		"docker.io/tanzeee/dx-daemon:0.6.0-active-rc130-rc1@sha256:b565f9c0fc8f1c06449b6792a42678fb4182677d700ebc35137d8868e6b83595",
+		"docker.io/tanzeee/adaptive-export:0.16.99-rc8@sha256:770899ae9357410331d9f32ee6e5202d88916c477a2fc7692411d2d306ad9907",
+		"docker.io/tanzeee/dx-daemon:0.6.0-active-rc132-rc1@sha256:2b6dc7866f46542a7d0730a4d1cb78bc982636c5d08190657f2d91d1d6758ea8",
 		"docker.io/entlein/duckling:v0.1.0-lts288-auto-rc6@sha256:4b4f14b85e6ea781c41629e1df3cf710c98063dd7dea942d16efc5a411043acd",
 		`"eventDedup": {"enabled": false}`,
 		`"fim": {"dedupConfig": {"dedupEnabled": false}}`,
@@ -79,7 +79,7 @@ func TestChartStandalonePemMode(t *testing.T) {
 	)
 	for _, want := range []string{
 		"name: vizier-pem",
-		"ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-beta.4@sha256:d9d3afe138986cb0171f0083a9848c77aa57b2676d7f28b68782a5e80bca60b8",
+		"ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-beta.5@sha256:ec2f5b9ad71df4d76af6a260e1a28ca61cefd5d5f4fe9debb1ab7df1c0b82d6c",
 		"PL_STANDALONE_PEM",
 		"DX_STANDALONE_PEM",
 		"ADAPTIVE_MUTATION_ADDR",
@@ -175,6 +175,7 @@ func TestChartWipeState(t *testing.T) {
 		"DROP DATABASE IF EXISTS forensic_db",
 		"MAX_DB_GIB",
 		"meta_replicas",
+		"desiredNumberScheduled",
 	} {
 		if !strings.Contains(enabled, want) {
 			t.Errorf("wipeState render missing %q", want)
