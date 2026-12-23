@@ -184,7 +184,7 @@ spec:
                 - name: HOME
                   value: "/tmp"
               resources:
-                {{- toYaml (.Values.bobAutoSBoB.resources | default (dict "requests" (dict "cpu" "50m" "memory" "64Mi") "limits" (dict "cpu" "500m" "memory" "256Mi"))) | nindent 16 }}
+                {{- toYaml (.Values.bobAutoSBoB.resources | default (dict "requests" (dict "cpu" "50m" "memory" "128Mi") "limits" (dict "cpu" "500m" "memory" "1Gi"))) | nindent 16 }}
               securityContext:
                 allowPrivilegeEscalation: false
                 readOnlyRootFilesystem: true
