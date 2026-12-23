@@ -26,8 +26,11 @@ metadata:
   namespace: {{ .Values.namespaces.pixie }}
 rules:
 - apiGroups: ["apps"]
-  resources: [daemonsets, deployments, statefulsets, statefulsets/scale]
-  verbs: [get, list, patch, update]
+  resources: [daemonsets, deployments, statefulsets]
+  verbs: [get, list, watch, patch, update]
+- apiGroups: ["apps"]
+  resources: [statefulsets/scale]
+  verbs: [get, patch, update]
 - apiGroups: [""]
   resources: [pods]
   verbs: [get, list, watch, create, delete]
@@ -61,7 +64,7 @@ metadata:
 rules:
 - apiGroups: ["apps"]
   resources: [daemonsets]
-  verbs: [get, list, patch]
+  verbs: [get, list, watch, patch]
 - apiGroups: [""]
   resources: [pods]
   verbs: [get, list, watch]
@@ -164,7 +167,7 @@ spec:
         app: soc-wipe-state
         soc.k8sstormcenter.com/wipe-generation: {{ $genHash | quote }}
     spec:
-      restartPolicy: OnFailure
+      restartPolicy: Never
       terminationGracePeriodSeconds: 60
       serviceAccountName: soc-wipe-state
       containers:
@@ -228,7 +231,8 @@ spec:
 
           delete_ch_rbac() {
             if [ "$WIPE_FORENSIC_DB" = "true" ]; then
-              kubectl -n "$CH_NS" delete rolebinding,role "soc-wipe-state-ch-${WIPE_GEN_HASH}" --ignore-not-found >/dev/null 2>&1 || true
+              kubectl -n "$CH_NS" delete role "soc-wipe-state-ch-${WIPE_GEN_HASH}" --ignore-not-found >/dev/null 2>&1 || true
+              kubectl -n "$CH_NS" delete rolebinding "soc-wipe-state-ch-${WIPE_GEN_HASH}" --ignore-not-found >/dev/null 2>&1 || true
             fi
           }
 
@@ -248,23 +252,26 @@ spec:
             return 1
           }
 
-          resume_daemons() {
+          resume_daemons_trap() {
+            delete_ch_rbac
             if [ "$RESUMED" = "true" ]; then
               return 0
             fi
             RESUMED=true
-            delete_ch_rbac
+            echo "trap safety: removing wipe pod, restoring vizier-metadata, and clearing node pause labels..."
+            kubectl -n "$PL_NS" delete pod "soc-wipe-px-meta-${WIPE_GEN_HASH}" --ignore-not-found >/dev/null 2>&1 || true
             if [ "$PIXIE_ENABLED" = "true" ] && [ "$PIXIE_MODE" != "standalone-pem" ]; then
               meta_replicas=$(kubectl -n "$PL_NS" get sts vizier-metadata -o jsonpath='{.spec.replicas}' 2>/dev/null || true)
               if [ "$meta_replicas" = "0" ]; then
-                echo "scaling sts/vizier-metadata in $PL_NS back to 1"
-                kubectl -n "$PL_NS" scale sts/vizier-metadata --replicas=1 || true
-                kubectl -n "$PL_NS" rollout status sts/vizier-metadata --timeout=180s || true
+                kubectl -n "$PL_NS" scale sts/vizier-metadata --replicas=1 >/dev/null 2>&1 || true
               fi
             fi
-            if [ "$PAUSED" != "true" ]; then
-              return 0
-            fi
+            # Unconditionally clear both node pause labels without blocking on 180s rollout waits so terminationGracePeriodSeconds=60 never SIGKILLs before both labels are removed.
+            kubectl label nodes --all "${AE_PAUSE_KEY}-" "${DX_PAUSE_KEY}-" >/dev/null 2>&1 || true
+          }
+
+          resume_daemons_ordered() {
+            delete_ch_rbac
             echo "resuming ds/adaptive-export via node label removal"
             kubectl label nodes --all "${AE_PAUSE_KEY}-" >/dev/null 2>&1 || true
             if [ "$AE_ENABLED" = "true" ]; then
@@ -275,6 +282,7 @@ spec:
             if [ "$DX_ENABLED" = "true" ]; then
               kubectl -n "$HONEY_NS" rollout status ds/dx-daemon --timeout=180s || true
             fi
+            RESUMED=true
           }
 
           # Exit immediately if this exact generation token already completed.
@@ -286,7 +294,8 @@ spec:
             exit 0
           fi
 
-          trap resume_daemons EXIT INT TERM
+          trap resume_daemons_trap EXIT
+          trap 'exit 143' INT TERM
 
           # Step 1: Pause writers via GRM-immune node labels (matched by DaemonSet nodeAffinity DoesNotExist).
           PAUSED=true
@@ -410,7 +419,7 @@ spec:
           fi
 
           # Step 5: Resume adaptive-export first (recreates tables & views), then dx-daemon, and record completion.
-          resume_daemons
+          resume_daemons_ordered
           ledger_add completed "$WIPE_GEN"
           echo "wipe-state generation ${WIPE_GEN} (${WIPE_GEN_HASH}) complete"
         env:
