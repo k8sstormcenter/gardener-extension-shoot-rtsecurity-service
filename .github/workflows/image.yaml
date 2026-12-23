@@ -56,7 +56,7 @@ jobs:
           build-args: |
             EFFECTIVE_VERSION=${{ steps.v.outputs.version }}
           tags: |
-            ghcr.io/${{ github.repository_owner }}/gardener-extension-shoot-rtsecurity-service:latest
+            ${{ github.ref == 'refs/heads/main' && format('ghcr.io/{0}/gardener-extension-shoot-rtsecurity-service:latest', github.repository_owner) || '' }}
             ghcr.io/${{ github.repository_owner }}/gardener-extension-shoot-rtsecurity-service:${{ steps.v.outputs.sha }}
             ${{ inputs.tag && format('ghcr.io/{0}/gardener-extension-shoot-rtsecurity-service:{1}', github.repository_owner, inputs.tag) || '' }}
           cache-from: type=gha
@@ -80,9 +80,12 @@ jobs:
         run: |
           set -euo pipefail
           CHART=charts/gardener-extension-shoot-rtsecurity-service
-          # Two tags: the plain chart version (moves with main) and a sha-suffixed
-          # prerelease that never moves. OCI tags cannot carry '+', so prerelease form.
-          helm package "$CHART" --version "${{ steps.v.outputs.chart }}" -d /tmp/out
+          # Two tags on main: the plain chart version (moves with main) and a sha-suffixed
+          # prerelease that never moves. Branch workflow_dispatch builds publish only the
+          # immutable sha-suffixed prerelease so main's floating tag never moves pre-merge.
+          if [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            helm package "$CHART" --version "${{ steps.v.outputs.chart }}" -d /tmp/out
+          fi
           helm package "$CHART" --version "${{ steps.v.outputs.chart }}-${{ steps.v.outputs.sha }}" -d /tmp/out
           # The shoot-side chart belongs here too, so a GitOps cluster renders the artefact
           # this build renders rather than a copy of it, versioned with the EXTENSION's chart

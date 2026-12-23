@@ -71,6 +71,10 @@ rules:
   - configmaps
   verbs:
   - get
+- nonResourceURLs:
+  - /openid/v1/jwks
+  verbs:
+  - get
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -143,6 +147,16 @@ spec:
                 operator: In
                 values:
                 - linux
+      initContainers:
+      - name: wait-for-clickhouse
+        image: {{ .Values.images.kubectl | quote }}
+        command:
+        - /bin/sh
+        - -c
+        - 'until nc -z -w 2 {{ include "soc.clickhouse.host" . }} 9440 >/dev/null 2>&1 && nc -z -w 2 {{ include "soc.clickhouse.host" . }} 8443 >/dev/null 2>&1; do sleep 1; done'
+        resources:
+          requests: {cpu: 10m, memory: 16Mi}
+          limits: {cpu: 100m, memory: 64Mi}
       containers:
       - env:
         - name: HOST_IP
@@ -153,6 +167,14 @@ spec:
           value: 127.0.0.1:6061
         - name: ADAPTIVE_VIZIER_DIRECT_ADDR
           value: $(HOST_IP):50305
+        - name: ADAPTIVE_CALLER_TOKEN_FILE
+          value: /var/run/secrets/px-soc/token
+        - name: PIXIE_CLUSTER_ID
+          valueFrom:
+            secretKeyRef:
+              key: cluster-id
+              name: pl-cluster-secrets
+              optional: true
         - name: PL_JWT_SIGNING_KEY
           valueFrom:
             secretKeyRef:
@@ -205,20 +227,21 @@ spec:
         - name: ADAPTIVE_ORDER_CHUNK_SEC
           value: "600"
         - name: VERBOSE
-          value: "true"
+          value: "false"
         image: {{ .Values.images.adaptiveExport }}
         name: adaptive-export
         ports:
         - containerPort: 9100
           hostPort: 9100
           name: control
-        resources:
-          limits:
-            cpu: "1"
-            memory: 1Gi
-          requests:
-            cpu: 100m
-            memory: 128Mi
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: 9100
+            scheme: HTTPS
+          initialDelaySeconds: 2
+          periodSeconds: 5
+        resources: {{- toYaml .Values.adaptiveExport.resources | nindent 10 }}
         securityContext:
           allowPrivilegeEscalation: false
           capabilities:
@@ -235,6 +258,9 @@ spec:
           readOnly: true
         - mountPath: /etc/ch-client
           name: ch-client
+          readOnly: true
+        - mountPath: /var/run/secrets/px-soc
+          name: px-soc-token
           readOnly: true
       imagePullSecrets:
       - name: adaptive-export-pull
@@ -259,4 +285,11 @@ spec:
           items:
           - key: jwt-signing-key
             path: jwt-signing-key
+      - name: px-soc-token
+        projected:
+          sources:
+          - serviceAccountToken:
+              audience: px-soc
+              expirationSeconds: 600
+              path: token
 {{- end }}

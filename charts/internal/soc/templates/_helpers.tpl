@@ -3,7 +3,7 @@ https://{{ include "soc.clickhouse.host" . }}:8443
 {{- end -}}
 
 {{- define "soc.clickhouse.host" -}}
-{{- if eq .Values.clickhouse.mode "central" -}}{{ .Values.clickhouse.central.host }}{{- else -}}clickhouse-forensic-soc-db.{{ .Values.namespaces.clickhouse }}.svc.cluster.local{{- end -}}
+{{- if eq .Values.clickhouse.mode "central" -}}{{ .Values.clickhouse.central.host }}{{- else -}}clickhouse-forensic-soc-db.{{ .Values.namespaces.clickhouse }}.svc.{{ .Values.clusterDomain | default "cluster.local" }}{{- end -}}
 {{- end }}
 {{- define "soc.clickhouse.nativeDSN" -}}
 {{ .Values.clickhouse.ingest.user }}@{{ include "soc.clickhouse.host" . }}:9440/forensic_db

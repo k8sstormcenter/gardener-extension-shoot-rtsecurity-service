@@ -5,27 +5,30 @@
 # discovered is either a value here or computed by pkg/values from the Cluster and
 # Extension objects.
 
+# Cluster DNS domain used when constructing in-cluster Service FQDNs.
+clusterDomain: cluster.local
+
 # Images. Overridable per shoot through providerConfig.images.
 images:
   clickhouseOperator: "altinity/clickhouse-operator:0.26.0"
-  pixieOperator: "gcr.io/pixie-oss/pixie-prod/operator-operator_image:0.1.7"
+  pixieOperator: "ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-beta.1@sha256:45fba043c03a19305b995a8704765a20aac9bbf3b3e2eaf100166386f29a663f"
   # Digest-pinned upstream because :24.3 is a floating minor that repoints across
   # 24.3.x and matches no published patch tag. Keep the digest form.
   clickhouseKeeper: "clickhouse/clickhouse-keeper:24.3@sha256:163a91f5fec55376205437d9449dfe23d89ce8ef381e027b7fbbdbc872b0c2f0"
   clickhouseServer: "clickhouse/clickhouse-server:24.8"
   kubescapeOperator: "docker.io/entlein/duckling:operator-fd64f3db"
-  kubescapeStorage: "docker.io/entlein/duckling:m3-6b86afb6@sha256:a5a6051940c1fb13453c7ff250cf79d2c2e7def830122ffd6277f755070b8166"
+  kubescapeStorage: "docker.io/entlein/duckling:m3-c4521b35-lts287@sha256:6db0b48345e52055186c59a6ae7a73f96d9b5e0e13d090798462e5556c64b3e1"
   # Runs the two certgen init containers on storage.
   certgenKubectl: "docker.io/entlein/duckling:kubectl-1.36.1"
   # Digest-pinned: the tag moves during a pre-release line.
-  nodeAgent: "docker.io/entlein/duckling:v0.1.0-m3-f6b497b3@sha256:4d85b6d24fd870b7291f2ece4ad847fcdf575ad9b4a3e00daffd4133aa627fe2"
+  nodeAgent: "docker.io/entlein/duckling:v0.1.0-lts287-be4a5cbe@sha256:d6ccf5b9c9452441f29844b702f391a674e8bfd9540a50b4dd9dc698734cbe10"
   # Needs kubectl AND a shell. Two wrong answers already: bitnami/kubectl was withdrawn
   # from docker.io and resolves to NotFound, and registry.k8s.io/kubectl is distroless, so
   # its pod dies on exec /bin/sh. This image declares /bin/sh as its own default command.
   kubectl: "alpine/k8s:1.34.4"
-  adaptiveExport: "docker.io/tanzeee/adaptive-export:0.16.85-69b9f2d@sha256:0c81734b9eb2cf249e762c639a8b80789782183eec11353fd7db5cd54229229f"
+  adaptiveExport: "docker.io/tanzeee/adaptive-export:0.16.99-rc1@sha256:2945c3f49c93df620251fa39e97245f98dacd9717e8e60c04862cda9c3340a58"
   # Digest-pinned like the rest: this is a pre-release line, where the tag moves.
-  dxDaemon: "docker.io/tanzeee/dx-daemon:0.6.0-active-rc97@sha256:21bd1b129dadde15d0132f8cd4e4aba1682c023fa8fee55d1b33d01242d4aa59"
+  dxDaemon: "docker.io/tanzeee/dx-daemon:0.6.0-active-rc125-rc1@sha256:435cd57e694164289f09e852e49a08ec53eb5921b3b85f3b5aa21ec87249365e"
 
 # Namespaces the stack occupies in the shoot. Kept as values because the shoot's
 # own policies may force different ones.
@@ -51,10 +54,11 @@ namespaces:
 pixie:
   enabled: true
   cloudAddr: ""
-  vizierVersion: "0.14.19-anc10-chtls3"
+  vizierVersion: "0.14.22-beta.4"
+  disableAutoUpdate: true
   dataAccess: Full
-  pemMemoryLimit: 4Gi
-  pemMemoryRequest: 2Gi
+  pemMemoryLimit: 1536Mi
+  pemMemoryRequest: 512Mi
   # Set by pkg/values from the Shoot name. Left empty here on purpose: an empty value in
   # a rendered chart means the actuator did not populate it, which is a bug to surface
   # rather than a default to silently accept.
@@ -90,7 +94,14 @@ clickhouse:
   alertRetentionDays: 30
   shards: 1
   replicas: 1
-  storage: 5Gi
+  storage: 2Gi
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1536Mi
   keeper:
     replicas: 1
     storage: 512Mi
@@ -362,9 +373,23 @@ kubescape:
 
 adaptiveExport:
   enabled: true
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
 
 dx:
   enabled: true
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: "1"
+      memory: 768Mi
   # Attack suite for the proof KPI; empty = the bundled redis suite (files/proof-suite.yaml).
   proofSuite: ""
   # Host binding for the findings receiver. Empty = none, which is the default: nothing in

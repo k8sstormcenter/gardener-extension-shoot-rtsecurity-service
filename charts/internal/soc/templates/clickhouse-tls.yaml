@@ -7,6 +7,7 @@ native TLS (9440) and HTTPS (8443):
   - <pixie>/clickhouse-client-tls              (CN forensic_analyst)
   - <pixie>/adaptive-export-clickhouse-tls     (CN ingest_writer)
   - <honey>/dx-clickhouse-tls                  (CN dx_reader)
+  - <honey>/dx-server-tls                      (serverAuth for dx-daemon :9099)
   - <clickhouse>/soc-schema-clickhouse-tls     (CN ingest_writer, for soc-clickhouse-schema)
 
 Leaves certificates from another authority untouched; idempotent across reconciles.
@@ -51,6 +52,9 @@ rules:
 - apiGroups: [""]
   resources: [secrets]
   verbs: [get, create, patch, update]
+- apiGroups: [""]
+  resources: [pods]
+  verbs: [get, list, delete]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -72,6 +76,9 @@ rules:
 - apiGroups: [""]
   resources: [secrets]
   verbs: [get, create, patch, update]
+- apiGroups: [""]
+  resources: [pods]
+  verbs: [get, list, delete]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -91,7 +98,7 @@ metadata:
     # mode: Ignore would skip creation, so a new Job name never runs; ignore=true
     # creates the Job once and never updates it.
     resources.gardener.cloud/ignore: "true"
-  name: soc-clickhouse-tls-{{ printf "%s|%s|%s|%s" .Values.images.kubectl .Values.namespaces.clickhouse .Values.namespaces.pixie .Values.namespaces.honey | sha256sum | trunc 8 }}
+  name: soc-clickhouse-tls-{{ printf "v2|%s|%s|%s|%s|%s" .Values.images.kubectl .Values.namespaces.clickhouse .Values.namespaces.pixie .Values.namespaces.honey (.Values.clusterDomain | default "cluster.local") | sha256sum | trunc 8 }}
   namespace: {{ .Values.namespaces.clickhouse }}
 spec:
   backoffLimit: 30
@@ -113,13 +120,14 @@ spec:
           SERVER=forensic-soc-db-tls
           DAYS=365
           RENEW_DAYS=30
-          CLUSTER_DOMAIN=cluster.local
+          CLUSTER_DOMAIN={{ .Values.clusterDomain | default "cluster.local" | quote }}
           OWN="CN=$CHI certificates"
 
           PLACES="
           forensic_analyst:$PL_NS:clickhouse-client-tls
           ingest_writer:$PL_NS:adaptive-export-clickhouse-tls
           dx_reader:$HONEY_NS:dx-clickhouse-tls
+          dx_server:$HONEY_NS:dx-server-tls
           ingest_writer:$CH_NS:soc-schema-clickhouse-tls
           "
 
@@ -176,6 +184,13 @@ spec:
           extendedKeyUsage=clientAuth
           authorityKeyIdentifier=keyid
           EXT
+          cat > dx-server.ext <<EXT
+          basicConstraints=CA:FALSE
+          keyUsage=digitalSignature
+          extendedKeyUsage=serverAuth
+          authorityKeyIdentifier=keyid
+          subjectAltName=DNS:dx-daemon,DNS:dx-daemon.$HONEY_NS,DNS:dx-daemon.$HONEY_NS.svc,DNS:dx-daemon.$HONEY_NS.svc.$CLUSTER_DOMAIN,DNS:localhost,IP:127.0.0.1
+          EXT
 
           key() { openssl ecparam -name prime256v1 -genkey -noout -out "$1"; }
           key ca.key
@@ -188,6 +203,7 @@ spec:
               -days "$DAYS" -extfile "$3" -out "$1.crt" 2>/dev/null
           }
           leaf server "$svc.$CH_NS.svc.$CLUSTER_DOMAIN" server.ext
+          leaf dx_server "dx-daemon.$HONEY_NS.svc.$CLUSTER_DOMAIN" dx-server.ext
           for user in forensic_analyst ingest_writer dx_reader; do
             leaf "$user" "$user" client.ext
           done
@@ -209,7 +225,9 @@ spec:
 
           if $renewal; then
             kubectl -n "$CH_NS" delete pod -l "clickhouse.altinity.com/chi=$CHI" --ignore-not-found >/dev/null
-            echo "ClickHouse restarted with the new certificate"
+            kubectl -n "$HONEY_NS" delete pod -l "app=dx-daemon" --ignore-not-found >/dev/null
+            kubectl -n "$PL_NS" delete pod -l "name in (vizier-pem,kelvin,vizier-query-broker,adaptive-export)" --ignore-not-found >/dev/null
+            echo "ClickHouse, dx-daemon, and Pixie pods restarted with the new certificates"
           fi
         env:
         - name: CH_NS

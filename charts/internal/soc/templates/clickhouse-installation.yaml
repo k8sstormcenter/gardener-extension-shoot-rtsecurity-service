@@ -17,7 +17,7 @@ spec:
   configuration:
     zookeeper:
       nodes:
-      - host: keeper-forensic-keeper.{{ .Values.namespaces.clickhouse }}.svc.cluster.local
+      - host: keeper-forensic-keeper.{{ .Values.namespaces.clickhouse }}.svc.{{ .Values.clusterDomain | default "cluster.local" }}
         port: 2181
 
     clusters:
@@ -25,6 +25,22 @@ spec:
       layout:
         shardsCount: {{ .Values.clickhouse.shards }}
         replicasCount: {{ .Values.clickhouse.replicas }}
+
+    files:
+      config.d/system-logs.xml: |
+        <clickhouse>
+          <processors_profile_log remove="1"/>
+          <trace_log remove="1"/>
+          <asynchronous_metric_log remove="1"/>
+          <metric_log remove="1"/>
+          <part_log>
+            <engine>ENGINE = MergeTree PARTITION BY toYYYYMM(event_date) ORDER BY (event_date, event_time) TTL event_date + INTERVAL 3 DAY DELETE</engine>
+          </part_log>
+          <query_log>
+            <flush_interval_milliseconds>5000</flush_interval_milliseconds>
+            <engine>ENGINE = MergeTree PARTITION BY toYYYYMM(event_date) ORDER BY (event_date, event_time) TTL event_date + INTERVAL 3 DAY DELETE</engine>
+          </query_log>
+        </clickhouse>
 
     settings:
       logger/level: information
@@ -69,8 +85,17 @@ spec:
       # exceeds its cap fails with MEMORY_LIMIT_EXCEEDED; the server, every
       # insert and every other query continue. The largest known view read
       # (dx_profiles__latest over every generation) is 82 MiB.
-      forensic_analyst/max_memory_usage: "1500000000"
-      forensic_analyst/max_memory_usage_for_user: "2500000000"
+      forensic_analyst/max_memory_usage: "536870912"
+      forensic_analyst/max_memory_usage_for_user: "1073741824"
+
+      # dx_reader: read-only, no DDL, bounded execution and memory.
+      dx_reader/readonly: "2"
+      dx_reader/allow_ddl: "0"
+      dx_reader/max_execution_time: "60"
+      dx_reader/max_threads: "2"
+      dx_reader/max_concurrent_queries_for_user: "16"
+      dx_reader/max_memory_usage: "536870912"
+      dx_reader/max_memory_usage_for_user: "805306368"
 
       # Ingest: INSERT allowed, no DELETE/ALTER/DDL.
       # Async insert: CH accumulates rows in RAM and flushes in bulk,
@@ -102,7 +127,7 @@ spec:
       ingest_writer/grants/query: "GRANT SELECT, INSERT, ALTER, CREATE DATABASE, CREATE TABLE, CREATE VIEW, DROP TABLE, DROP VIEW ON forensic_db.*"
 
       # dx reads forensic_db and writes nothing; its rows go through the export.
-      dx_reader/profile: default
+      dx_reader/profile: dx_reader
       dx_reader/ssl_certificates/common_name: dx_reader
       dx_reader/networks/ip: "::/0"
       dx_reader/quota: default
@@ -147,15 +172,7 @@ spec:
           - name: tls-native
             mountPath: /etc/clickhouse-server/tls-native
             readOnly: true
-          # sized to the 4-vCPU / 8GiB node: cpu limit 3 (not 8) leaves a core for
-          # vizier-pem/dx/kubelet so CH can't starve the whole node under load
-          resources:
-            requests:
-              memory: 2Gi
-              cpu: "1"
-            limits:
-              memory: 6Gi
-              cpu: "3"
+          resources: {{- toYaml .Values.clickhouse.resources | nindent 12 }}
 
     volumeClaimTemplates:
     - name: data-volume
