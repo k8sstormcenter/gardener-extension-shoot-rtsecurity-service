@@ -165,6 +165,7 @@ spec:
         soc.k8sstormcenter.com/wipe-generation: {{ $genHash | quote }}
     spec:
       restartPolicy: OnFailure
+      terminationGracePeriodSeconds: 60
       serviceAccountName: soc-wipe-state
       containers:
       - name: wipe-state
@@ -279,24 +280,25 @@ spec:
           # Exit immediately if this exact generation token already completed.
           ensure_ledger
           if ledger_has completed "$WIPE_GEN"; then
-            echo "wipe-state generation ${WIPE_GEN} (${WIPE_GEN_HASH}) already completed; exiting 0"
+            echo "wipe-state generation ${WIPE_GEN} (${WIPE_GEN_HASH}) already completed; clearing any leftover pause labels and exiting 0"
+            kubectl label nodes --all "${AE_PAUSE_KEY}-" "${DX_PAUSE_KEY}-" >/dev/null 2>&1 || true
             delete_ch_rbac
             exit 0
           fi
 
-          trap resume_daemons EXIT
+          trap resume_daemons EXIT INT TERM
 
           # Step 1: Pause writers via GRM-immune node labels (matched by DaemonSet nodeAffinity DoesNotExist).
           PAUSED=true
           if [ "$DX_ENABLED" = "true" ]; then
             echo "pausing ds/dx-daemon via node label ${DX_PAUSE_KEY}=true"
-            kubectl label nodes --all "${DX_PAUSE_KEY}=true" --overwrite
+            NOW_TS=$(date +%s); kubectl label nodes --all "${DX_PAUSE_KEY}=${NOW_TS}" --overwrite
             kubectl -n "$HONEY_NS" delete pods -l "app=dx-daemon" --ignore-not-found --wait=false >/dev/null 2>&1 || true
             wait_pods_gone "$HONEY_NS" "app=dx-daemon"
           fi
           if [ "$AE_ENABLED" = "true" ]; then
             echo "pausing ds/adaptive-export via node label ${AE_PAUSE_KEY}=true"
-            kubectl label nodes --all "${AE_PAUSE_KEY}=true" --overwrite
+            NOW_TS=$(date +%s); kubectl label nodes --all "${AE_PAUSE_KEY}=${NOW_TS}" --overwrite
             kubectl -n "$PL_NS" delete pods -l "name=adaptive-export" --ignore-not-found --wait=false >/dev/null 2>&1 || true
             wait_pods_gone "$PL_NS" "name=adaptive-export"
           fi

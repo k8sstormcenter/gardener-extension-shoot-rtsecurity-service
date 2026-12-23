@@ -26,12 +26,12 @@ type SOCConfig struct {
 
 	Mode string `json:"mode,omitempty"`
 
-	Pixie       *Pixie       `json:"pixie,omitempty"`
-	ClickHouse  *ClickHouse  `json:"clickhouse,omitempty"`
-	Detection   *Detection   `json:"detection,omitempty"`
-	Profiles    *Profiles    `json:"profiles,omitempty"`
-	Target      *Target      `json:"target,omitempty"`
-	Components  *Components  `json:"components,omitempty"`
+	Pixie       *Pixie              `json:"pixie,omitempty"`
+	ClickHouse  *ClickHouse         `json:"clickhouse,omitempty"`
+	Detection   *Detection          `json:"detection,omitempty"`
+	Profiles    *Profiles           `json:"profiles,omitempty"`
+	Target      *Target             `json:"target,omitempty"`
+	Components  *Components         `json:"components,omitempty"`
 	Credentials *Credentials        `json:"credentials,omitempty"`
 	Tolerations []corev1.Toleration `json:"tolerations,omitempty"`
 	WipeState   *WipeState          `json:"wipeState,omitempty"`
