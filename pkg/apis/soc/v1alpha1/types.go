@@ -6,7 +6,10 @@
 // single owner of defaults and this type only carries overrides.
 package v1alpha1
 
-import metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+import (
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+)
 
 const (
 	GroupVersion = "rtsecurity.extensions.gardener.cloud/v1alpha1"
@@ -23,23 +26,33 @@ type SOCConfig struct {
 
 	Mode string `json:"mode,omitempty"`
 
-	Pixie       *Pixie       `json:"pixie,omitempty"`
-	ClickHouse  *ClickHouse  `json:"clickhouse,omitempty"`
-	Detection   *Detection   `json:"detection,omitempty"`
-	Profiles    *Profiles    `json:"profiles,omitempty"`
-	Target      *Target      `json:"target,omitempty"`
-	Components  *Components  `json:"components,omitempty"`
-	Credentials *Credentials `json:"credentials,omitempty"`
+	Pixie       *Pixie              `json:"pixie,omitempty"`
+	ClickHouse  *ClickHouse         `json:"clickhouse,omitempty"`
+	Detection   *Detection          `json:"detection,omitempty"`
+	Profiles    *Profiles           `json:"profiles,omitempty"`
+	Target      *Target             `json:"target,omitempty"`
+	Components  *Components         `json:"components,omitempty"`
+	Credentials *Credentials        `json:"credentials,omitempty"`
+	Tolerations []corev1.Toleration `json:"tolerations,omitempty"`
+	WipeState   *WipeState          `json:"wipeState,omitempty"`
 	// Image overrides keyed like values.images (pixieOperator, nodeAgent, ...).
 	Images map[string]string `json:"images,omitempty"`
 }
 
 type Pixie struct {
-	CloudAddr        *string `json:"cloudAddr,omitempty"`
-	VizierVersion    *string `json:"vizierVersion,omitempty"`
-	DataAccess       *string `json:"dataAccess,omitempty"`
-	PemMemoryLimit   *string `json:"pemMemoryLimit,omitempty"`
-	PemMemoryRequest *string `json:"pemMemoryRequest,omitempty"`
+	Mode             *string        `json:"mode,omitempty"`
+	CloudAddr        *string        `json:"cloudAddr,omitempty"`
+	VizierVersion    *string        `json:"vizierVersion,omitempty"`
+	DataAccess       *string        `json:"dataAccess,omitempty"`
+	PemMemoryLimit   *string        `json:"pemMemoryLimit,omitempty"`
+	PemMemoryRequest *string        `json:"pemMemoryRequest,omitempty"`
+	StandalonePem    *StandalonePem `json:"standalonePem,omitempty"`
+}
+
+type StandalonePem struct {
+	TableStoreLimitMB *int  `json:"tableStoreLimitMB,omitempty"`
+	BpfLoopLimit      *int  `json:"bpfLoopLimit,omitempty"`
+	EnableTLSTracing  *bool `json:"enableTLSTracing,omitempty"`
 }
 
 type ClickHouse struct {
@@ -73,6 +86,7 @@ type Components struct {
 	Kubescape      *bool `json:"kubescape,omitempty"`
 	AdaptiveExport *bool `json:"adaptiveExport,omitempty"`
 	Dx             *bool `json:"dx,omitempty"`
+	BobAutoSBoB    *bool `json:"bobAutoSBoB,omitempty"`
 }
 
 // Profiles points at the git location holding the signed-off profiles and rules for this
@@ -153,4 +167,16 @@ type Credentials struct {
 	PullEntlein    *string `json:"pullEntlein,omitempty"`
 	PullTanzeee    *string `json:"pullTanzeee,omitempty"`
 	ArcGithubToken *string `json:"arcGithubToken,omitempty"`
+}
+
+// WipeState configures a declarative one-shot state reset. A non-empty Generation
+// creates a one-shot Job whose name hashes Generation so it runs once per token.
+// Recorded must be true whenever Generation is non-empty.
+type WipeState struct {
+	Generation      *string `json:"generation,omitempty"`
+	Recorded        *bool   `json:"recorded,omitempty"`
+	MaxDatabaseGiB  *int    `json:"maxDatabaseGiB,omitempty"`
+	ForensicDB      *bool   `json:"forensicDb,omitempty"`
+	PixieMetadata   *bool   `json:"pixieMetadata,omitempty"`
+	LearnedProfiles *bool   `json:"learnedProfiles,omitempty"`
 }

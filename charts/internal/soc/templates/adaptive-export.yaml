@@ -5,6 +5,8 @@ Service selector is declared here, so nothing can pre-create a wrong one; the po
 of pixie.cloudAddr; and the schema-drift repair is unnecessary on a ClickHouse created
 with the stack and dropped with it.
 */}}
+{{- $standalonePem := eq (.Values.pixie.mode | default "external") "standalone-pem" }}
+{{- if not $standalonePem }}
 ---
 apiVersion: v1
 kind: Secret
@@ -15,6 +17,7 @@ type: Opaque
 stringData:
   pixie-api-key: {{ required "credentials.pixieApiKey: AE and dx query the cloud with it (Shoot resource soc-pixie-api-key)" .Values.credentials.pixieApiKey | quote }}
   clickhouse-dsn: {{ include "soc.clickhouse.nativeDSN" . | quote }}
+{{- end }}
 ---
 apiVersion: v1
 kind: ServiceAccount
@@ -69,6 +72,10 @@ rules:
   - bob-daemon-bundle-policy
   resources:
   - configmaps
+  verbs:
+  - get
+- nonResourceURLs:
+  - /openid/v1/jwks
   verbs:
   - get
 ---
@@ -143,6 +150,18 @@ spec:
                 operator: In
                 values:
                 - linux
+              - key: soc.k8sstormcenter.com/ae-wipe-paused
+                operator: DoesNotExist
+      initContainers:
+      - name: wait-for-clickhouse
+        image: {{ .Values.images.kubectl | quote }}
+        command:
+        - /bin/sh
+        - -c
+        - 'until nc -z -w 2 {{ include "soc.clickhouse.host" . }} 9440 >/dev/null 2>&1 && nc -z -w 2 {{ include "soc.clickhouse.host" . }} 8443 >/dev/null 2>&1; do sleep 1; done'
+        resources:
+          requests: {cpu: 10m, memory: 16Mi}
+          limits: {cpu: 100m, memory: 64Mi}
       containers:
       - env:
         - name: HOST_IP
@@ -153,6 +172,26 @@ spec:
           value: 127.0.0.1:6061
         - name: ADAPTIVE_VIZIER_DIRECT_ADDR
           value: $(HOST_IP):50305
+        - name: ADAPTIVE_CALLER_TOKEN_FILE
+          value: /var/run/secrets/px-soc/token
+        {{- if $standalonePem }}
+        - name: DX_STANDALONE_PEM
+          value: "true"
+        - name: ADAPTIVE_MUTATION_ADDR
+          value: "$(HOST_IP):50305"
+        - name: PIXIE_CLUSTER_ID
+          value: "standalone-pem"
+        - name: CLUSTER_NAME
+          value: {{ .Values.pixie.clusterName | quote }}
+        - name: CLICKHOUSE_DSN
+          value: {{ include "soc.clickhouse.nativeDSN" . | quote }}
+        {{- else }}
+        - name: PIXIE_CLUSTER_ID
+          valueFrom:
+            secretKeyRef:
+              key: cluster-id
+              name: pl-cluster-secrets
+              optional: true
         - name: PL_JWT_SIGNING_KEY
           valueFrom:
             secretKeyRef:
@@ -160,16 +199,6 @@ spec:
               name: pl-cluster-secrets
         - name: ADAPTIVE_JWT_KEY_FILE
           value: /var/run/pl-cluster-secrets/jwt-signing-key
-        - name: PX_DISABLE_TLS
-          value: "1"
-        - name: PL_NAMESPACE
-          valueFrom:
-            fieldRef:
-              fieldPath: metadata.namespace
-        - name: NODE_NAME
-          valueFrom:
-            fieldRef:
-              fieldPath: spec.nodeName
         - name: PIXIE_API_KEY
           valueFrom:
             secretKeyRef:
@@ -180,6 +209,17 @@ spec:
             secretKeyRef:
               key: clickhouse-dsn
               name: pl-adaptive-export-secrets
+        {{- end }}
+        - name: PX_DISABLE_TLS
+          value: "1"
+        - name: PL_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        - name: NODE_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: spec.nodeName
         - name: ADAPTIVE_ENSURE_RETENTION_PLUGIN
           value: "false"
         - name: KUBESCAPE_TABLE
@@ -205,20 +245,21 @@ spec:
         - name: ADAPTIVE_ORDER_CHUNK_SEC
           value: "600"
         - name: VERBOSE
-          value: "true"
+          value: "false"
         image: {{ .Values.images.adaptiveExport }}
         name: adaptive-export
         ports:
         - containerPort: 9100
           hostPort: 9100
           name: control
-        resources:
-          limits:
-            cpu: "1"
-            memory: 1Gi
-          requests:
-            cpu: 100m
-            memory: 128Mi
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: 9100
+            scheme: HTTPS
+          initialDelaySeconds: 2
+          periodSeconds: 5
+        resources: {{- toYaml .Values.adaptiveExport.resources | nindent 10 }}
         securityContext:
           allowPrivilegeEscalation: false
           capabilities:
@@ -227,14 +268,19 @@ spec:
           seccompProfile:
             type: RuntimeDefault
         volumeMounts:
+        {{- if not $standalonePem }}
         - mountPath: /certs
           name: certs
           readOnly: true
         - mountPath: /var/run/pl-cluster-secrets
           name: signing-key
           readOnly: true
+        {{- end }}
         - mountPath: /etc/ch-client
           name: ch-client
+          readOnly: true
+        - mountPath: /var/run/secrets/px-soc
+          name: px-soc-token
           readOnly: true
       imagePullSecrets:
       - name: adaptive-export-pull
@@ -246,17 +292,29 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       serviceAccountName: pl-adaptive-export-service-account
+      {{- with .Values.aedx.tolerations }}
+      tolerations: {{- toYaml . | nindent 6 }}
+      {{- end }}
       volumes:
+      {{- if not $standalonePem }}
       - name: certs
         secret:
           secretName: service-tls-certs
-      - name: ch-client
-        secret:
-          secretName: adaptive-export-clickhouse-tls
       - name: signing-key
         secret:
           secretName: pl-cluster-secrets
           items:
           - key: jwt-signing-key
             path: jwt-signing-key
+      {{- end }}
+      - name: ch-client
+        secret:
+          secretName: adaptive-export-clickhouse-tls
+      - name: px-soc-token
+        projected:
+          sources:
+          - serviceAccountToken:
+              audience: px-soc
+              expirationSeconds: 600
+              path: token
 {{- end }}

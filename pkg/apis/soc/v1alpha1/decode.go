@@ -27,11 +27,23 @@ func Decode(raw []byte) (*SOCConfig, error) {
 	if cfg.Mode == ModeFull && (cfg.ClickHouse == nil || cfg.ClickHouse.CentralHost == nil) {
 		return nil, fmt.Errorf("mode %s needs clickhouse.centralHost", ModeFull)
 	}
+	if cfg.Pixie != nil && cfg.Pixie.Mode != nil {
+		switch *cfg.Pixie.Mode {
+		case "external", "standalone-pem":
+		default:
+			return nil, fmt.Errorf("pixie.mode %q: want external or standalone-pem", *cfg.Pixie.Mode)
+		}
+	}
 	if cfg.Detection != nil && cfg.Detection.Mode != nil {
 		switch *cfg.Detection.Mode {
 		case "default", "alert", "enforce":
 		default:
 			return nil, fmt.Errorf("detection.mode %q: want default, alert or enforce", *cfg.Detection.Mode)
+		}
+	}
+	if cfg.WipeState != nil && cfg.WipeState.Generation != nil && *cfg.WipeState.Generation != "" {
+		if cfg.WipeState.Recorded == nil || !*cfg.WipeState.Recorded {
+			return nil, fmt.Errorf("wipeState.generation requires wipeState.recorded=true")
 		}
 	}
 	return cfg, nil
@@ -55,9 +67,24 @@ func (c *SOCConfig) Values() map[string]any {
 		set("clickhouse", "mode", "local")
 	}
 	if p := c.Pixie; p != nil {
-		for k, v := range map[string]*string{"cloudAddr": p.CloudAddr, "vizierVersion": p.VizierVersion, "dataAccess": p.DataAccess, "pemMemoryLimit": p.PemMemoryLimit, "pemMemoryRequest": p.PemMemoryRequest} {
+		for k, v := range map[string]*string{"mode": p.Mode, "cloudAddr": p.CloudAddr, "vizierVersion": p.VizierVersion, "dataAccess": p.DataAccess, "pemMemoryLimit": p.PemMemoryLimit, "pemMemoryRequest": p.PemMemoryRequest} {
 			if v != nil {
 				set("pixie", k, *v)
+			}
+		}
+		if sp := p.StandalonePem; sp != nil {
+			m := map[string]any{}
+			if sp.TableStoreLimitMB != nil {
+				m["tableStoreLimitMB"] = *sp.TableStoreLimitMB
+			}
+			if sp.BpfLoopLimit != nil {
+				m["bpfLoopLimit"] = *sp.BpfLoopLimit
+			}
+			if sp.EnableTLSTracing != nil {
+				m["enableTLSTracing"] = *sp.EnableTLSTracing
+			}
+			if len(m) > 0 {
+				set("pixie", "standalonePem", m)
 			}
 		}
 	}
@@ -111,9 +138,25 @@ func (c *SOCConfig) Values() map[string]any {
 		}
 	}
 	if co := c.Components; co != nil {
-		for k, v := range map[string]*bool{"kubescape": co.Kubescape, "adaptiveExport": co.AdaptiveExport, "dx": co.Dx} {
+		for k, v := range map[string]*bool{"kubescape": co.Kubescape, "adaptiveExport": co.AdaptiveExport, "dx": co.Dx, "bobAutoSBoB": co.BobAutoSBoB} {
 			if v != nil {
 				set(k, "enabled", *v)
+			}
+		}
+	}
+	if c.Tolerations != nil {
+		set("aedx", "tolerations", c.Tolerations)
+	}
+	if w := c.WipeState; w != nil {
+		if w.Generation != nil {
+			set("wipeState", "generation", *w.Generation)
+		}
+		if w.MaxDatabaseGiB != nil {
+			set("wipeState", "maxDatabaseGiB", *w.MaxDatabaseGiB)
+		}
+		for k, v := range map[string]*bool{"recorded": w.Recorded, "forensicDb": w.ForensicDB, "pixieMetadata": w.PixieMetadata, "learnedProfiles": w.LearnedProfiles} {
+			if v != nil {
+				set("wipeState", k, *v)
 			}
 		}
 	}

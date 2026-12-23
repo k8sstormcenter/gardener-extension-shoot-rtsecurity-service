@@ -405,8 +405,7 @@ metadata:
     app: bob-critical
     tier: bob-control-plane
     sbob/ignore: "true"
-value: 1.000001e+08
-globalDefault: false
+value: 100000100
 description: "This priority class is for bob-daemon daemonset pods"
 ---
 # Source: bob-daemon/templates/node-agent/serviceaccount.yaml
@@ -2895,7 +2894,9 @@ kind: APIService
 metadata:
   name: v1beta1.profiles.sbob
   annotations:
-    
+    # Created once by GRM; never overwritten on sync so bob-keeper certgen's
+    # patched spec.caBundle stays intact.
+    resources.gardener.cloud/ignore: "true"
   labels:
     helm.sh/chart: bob-daemon-1.41.0-duckling263
     app.kubernetes.io/name: bob-daemon
