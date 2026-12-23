@@ -117,19 +117,23 @@ subjects:
   name: soc-wipe-state
   namespace: {{ $jobNs }}
 {{- end }}
-{{- if .Values.wipeState.learnedProfiles }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
   name: soc-wipe-state
 rules:
+- apiGroups: [""]
+  resources: [nodes]
+  verbs: [get, list, patch]
+{{- if .Values.wipeState.learnedProfiles }}
 - apiGroups: ["spdx.softwarecomposition.kubescape.io"]
   resources: [containerprofiles]
   verbs: [get, list, delete, deletecollection]
 - apiGroups: ["profiles.sbob"]
   resources: [runtimeprofiles, rogueartifacts]
   verbs: [get, list, delete, deletecollection]
+{{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -143,7 +147,6 @@ subjects:
 - kind: ServiceAccount
   name: soc-wipe-state
   namespace: {{ $jobNs }}
-{{- end }}
 ---
 apiVersion: batch/v1
 kind: Job
@@ -174,11 +177,13 @@ spec:
 
           RESUMED=false
           PAUSED=false
-          PAUSE_KEY="soc.k8sstormcenter.com/wipe-paused"
+          AE_PAUSE_KEY="soc.k8sstormcenter.com/ae-wipe-paused"
+          DX_PAUSE_KEY="soc.k8sstormcenter.com/dx-wipe-paused"
           LEDGER_NAME="soc-wipe-state-ledger"
 
           ensure_ledger() {
-            if kubectl -n "$PL_NS" get cm "$LEDGER_NAME" >/dev/null 2>&1; then
+            existing=$(kubectl -n "$PL_NS" get cm "$LEDGER_NAME" --ignore-not-found -o name)
+            if [ -n "$existing" ]; then
               return 0
             fi
             kubectl -n "$PL_NS" apply -f - <<EOF
@@ -199,7 +204,7 @@ spec:
           ledger_has() {
             field="$1"
             token="$2"
-            val=$(kubectl -n "$PL_NS" get cm "$LEDGER_NAME" -o "jsonpath={.data.${field}}" 2>/dev/null || true)
+            val=$(kubectl -n "$PL_NS" get cm "$LEDGER_NAME" --ignore-not-found -o "jsonpath={.data.${field}}")
             [ -n "$val" ] || return 1
             printf '%s\n' "$val" | tr ',' '\n' | grep -Fxq "$token"
           }
@@ -211,7 +216,7 @@ spec:
             if ledger_has "$field" "$token"; then
               return 0
             fi
-            cur=$(kubectl -n "$PL_NS" get cm "$LEDGER_NAME" -o "jsonpath={.data.${field}}" 2>/dev/null || true)
+            cur=$(kubectl -n "$PL_NS" get cm "$LEDGER_NAME" --ignore-not-found -o "jsonpath={.data.${field}}")
             if [ -n "$cur" ]; then
               next="${cur},${token}"
             else
@@ -259,14 +264,14 @@ spec:
             if [ "$PAUSED" != "true" ]; then
               return 0
             fi
+            echo "resuming ds/adaptive-export via node label removal"
+            kubectl label nodes --all "${AE_PAUSE_KEY}-" >/dev/null 2>&1 || true
             if [ "$AE_ENABLED" = "true" ]; then
-              echo "resuming ds/adaptive-export in $PL_NS"
-              kubectl -n "$PL_NS" patch ds adaptive-export --type=merge -p "{\"spec\":{\"template\":{\"spec\":{\"nodeSelector\":{\"$PAUSE_KEY\":null}}}}}" || true
               kubectl -n "$PL_NS" rollout status ds/adaptive-export --timeout=180s || true
             fi
+            echo "resuming ds/dx-daemon via node label removal"
+            kubectl label nodes --all "${DX_PAUSE_KEY}-" >/dev/null 2>&1 || true
             if [ "$DX_ENABLED" = "true" ]; then
-              echo "resuming ds/dx-daemon in $HONEY_NS"
-              kubectl -n "$HONEY_NS" patch ds dx-daemon --type=merge -p "{\"spec\":{\"template\":{\"spec\":{\"nodeSelector\":{\"$PAUSE_KEY\":null}}}}}" || true
               kubectl -n "$HONEY_NS" rollout status ds/dx-daemon --timeout=180s || true
             fi
           }
@@ -281,16 +286,18 @@ spec:
 
           trap resume_daemons EXIT
 
-          # Step 1: Pause writers (dx-daemon and adaptive-export).
+          # Step 1: Pause writers via GRM-immune node labels (matched by DaemonSet nodeAffinity DoesNotExist).
           PAUSED=true
           if [ "$DX_ENABLED" = "true" ]; then
-            echo "pausing ds/dx-daemon in $HONEY_NS"
-            kubectl -n "$HONEY_NS" patch ds dx-daemon --type=merge -p "{\"spec\":{\"template\":{\"spec\":{\"nodeSelector\":{\"$PAUSE_KEY\":\"true\"}}}}}"
+            echo "pausing ds/dx-daemon via node label ${DX_PAUSE_KEY}=true"
+            kubectl label nodes --all "${DX_PAUSE_KEY}=true" --overwrite
+            kubectl -n "$HONEY_NS" delete pods -l "app=dx-daemon" --ignore-not-found --wait=false >/dev/null 2>&1 || true
             wait_pods_gone "$HONEY_NS" "app=dx-daemon"
           fi
           if [ "$AE_ENABLED" = "true" ]; then
-            echo "pausing ds/adaptive-export in $PL_NS"
-            kubectl -n "$PL_NS" patch ds adaptive-export --type=merge -p "{\"spec\":{\"template\":{\"spec\":{\"nodeSelector\":{\"$PAUSE_KEY\":\"true\"}}}}}"
+            echo "pausing ds/adaptive-export via node label ${AE_PAUSE_KEY}=true"
+            kubectl label nodes --all "${AE_PAUSE_KEY}=true" --overwrite
+            kubectl -n "$PL_NS" delete pods -l "name=adaptive-export" --ignore-not-found --wait=false >/dev/null 2>&1 || true
             wait_pods_gone "$PL_NS" "name=adaptive-export"
           fi
 
@@ -328,8 +335,9 @@ spec:
                 exit 1
               fi
               echo "dropping forensic_db on $CH_NS/$CH_POD (${DB_BYTES} bytes <= ${MAX_DB_BYTES})"
-              kubectl -n "$CH_NS" exec "$CH_POD" -- clickhouse-client --query "DROP DATABASE IF EXISTS forensic_db SYNC"
+              # Record db_wiped BEFORE DROP so a failed ledger write aborts without data loss and retries never drop twice.
               ledger_add db_wiped "$WIPE_GEN"
+              kubectl -n "$CH_NS" exec "$CH_POD" -- clickhouse-client --query "DROP DATABASE IF EXISTS forensic_db SYNC"
               kubectl -n "$CH_NS" exec "$CH_POD" -- clickhouse-client --query "CREATE DATABASE IF NOT EXISTS forensic_db"
               if [ -f /schema/schema.sql ]; then
                 echo "re-applying base ClickHouse schema from /schema/schema.sql"

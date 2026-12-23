@@ -428,6 +428,13 @@ degrading it. A host binding nothing in the chart dials is not worth that.
           readOnly: true
       imagePullSecrets:
       - name: dx-pull
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: soc.k8sstormcenter.com/dx-wipe-paused
+                operator: DoesNotExist
       serviceAccountName: dx-daemon
       volumes:
       - name: proof-suite
