@@ -149,7 +149,7 @@ func (a *actuator) createShootResources(ctx context.Context, log logr.Logger, re
 		return fmt.Errorf("could not generate SOC configuration: %w", err)
 	}
 	chartPath := filepath.Join(charts.InternalChartsPath, constants.SOCChartname)
-	release, err := renderer.RenderEmbeddedFS(charts.InternalChart, chartPath, constants.SOCChartname, metav1.NamespaceSystem, chartValues)
+	release, err := renderer.RenderEmbeddedFS(charts.InternalChart, chartPath, constants.SOCChartname, metav1.NamespaceDefault, chartValues)
 	if err != nil {
 		return fmt.Errorf("could not render chart for shoot: %w", err)
 	}

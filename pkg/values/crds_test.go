@@ -107,7 +107,7 @@ func TestEmbeddedRendererAndCRDs(t *testing.T) {
 		t.Fatalf("NewChartRendererForShoot failed: %v", err)
 	}
 	chartPath := filepath.Join(charts.InternalChartsPath, constants.SOCChartname)
-	release, err := renderer.RenderEmbeddedFS(charts.InternalChart, chartPath, constants.SOCChartname, metav1.NamespaceSystem, vals)
+	release, err := renderer.RenderEmbeddedFS(charts.InternalChart, chartPath, constants.SOCChartname, metav1.NamespaceDefault, vals)
 	if err != nil {
 		t.Fatalf("RenderEmbeddedFS failed: %v", err)
 	}
