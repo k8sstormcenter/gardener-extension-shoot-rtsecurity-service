@@ -85,6 +85,8 @@ alerts against it: the loop looks like detection and is an artefact.
     "hostProfileUpdateDataPeriod": {{ .Values.kubescape.learn.hostProfileUpdatePeriod | quote }},
     "directAlerts": {"enabled": true, "port": 50405, "jwtPublicKeyPath": "/etc/bob-daemon-direct/public.pem", "windowBytes": 67108864},
     "dnsReportFailures": {{ .Values.kubescape.dnsReportFailures }},
+    "nestedContainersEnabled": false,
+    "nestedContainerRules": ["R0010", "R1002", "R1004", "R1005", "R1006", "R1015", "R1032"],
     "networkServiceEnabled": true,
     "malwareDetectionEnabled": false,
     "hostMalwareSensorEnabled": false,
