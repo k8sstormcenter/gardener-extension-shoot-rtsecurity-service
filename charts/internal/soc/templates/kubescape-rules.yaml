@@ -1,4 +1,12 @@
 {{- if .Values.kubescape.enabled }}
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ .Values.namespaces.honey }}
+spec:
+  finalizers:
+    - kubernetes
+---
 {{/*
 One rule set, from one of two places, through one code path.
 

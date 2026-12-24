@@ -4,7 +4,7 @@ Internal Helm chart rendered into shoot clusters by `gardener-extension-shoot-rt
 
 ## Intentional `detection.mode: default` Sensor Tuning
 
-The default `bob-daemon` configuration emitted by `templates/_helpers.tpl` (`soc.kubescape.nodeAgentConfig`) and `values.yaml` deliberately diverges from upstream `bob-daemon` production defaults in the following settings:
+The default `bob-daemon` configuration under `bob-daemon.nodeAgent.config` in `values.yaml` deliberately diverges from upstream `bob-daemon` production defaults in the following settings:
 
 - `alertDeduplication.bypass: true`
 - `ruleCooldown` disabled (`ruleCooldownDuration: "0h"`, `ruleCooldownAfterCount: 1e+09`, `ruleCooldownOnProfileFailure: false`)

@@ -234,49 +234,6 @@ kubescape:
   # and was OOMKilled into CrashLoopBackOff, taking the aggregated APIService with it. A limit
   # is a ceiling, not a reservation, so raising it cannot cost more than the crash loop did.
   storageMemoryLimit: 4Gi
-  # Whether the sensor reports DNS lookups that fail to resolve. Upstream ships false; this
-  # stack runs true, because a failed lookup is the only trace a name-based exfiltration
-  # leaves when the name never resolves, and without it that attack step is simply silent.
-  # A knob rather than a literal so changing it does not need the vendored render touched
-  # again; it feeds the sensor config, so changing it rolls the sensor.
-  dnsReportFailures: true
-  # Suggester: the node-agent derives a candidate profile itself and writes it to the
-  # cluster as a ContainerProfile labelled kubescape.io/profile-role=suggestion. That is
-  # the input to the signoff loop, so it is on, and scope must be full: at scope network
-  # a request answers with peers only and never produces a whole candidate.
-  #
-  # The windows are sized for workloads that live minutes, not hours. initialDelay is how
-  # long before the first chunk is written and maxSniffingTime is the window whose end
-  # gates a suggestion, so the defaults (10m / 24h) mean a CI job that finishes in two
-  # minutes is never suggested from while it runs. A container that exits always flushes a
-  # complete profile regardless, so the small window buys a live candidate, not the
-  # evidence itself. Per-workload override: label the pod template
-  # kubescape.io/max-sniffing-time.
-  suggester:
-    enabled: true
-    scope: full
-    mode: whole
-    maxPerMinute: 60
-    timeout: 60s
-    delta:
-      enabled: true
-      expiry: 24h
-    peers:
-      enabled: true
-      crossNamespace: false
-  learn:
-    initialDelay: 15s
-    updatePeriod: 30s
-    maxSniffingTime: 10m
-    # How often a host profile is rewritten. Arrived with the chunk-growth fix and defaults to
-    # 30m upstream, which is 60x less often than the general update period: fewer rewrites means
-    # fewer timeseries chunks, which is the growth this is meant to curb. The cost is freshness —
-    # a host behaviour change can take this long to appear in the profile. Lower it only with the
-    # chunk count in view; the conformance lane runs it at 30s and that is a test setting.
-    hostProfileUpdatePeriod: 30m
-    # Per-pod override for the target, whose pods live one job. The pod template carries it
-    # as kubescape.io/max-sniffing-time, which beats the cluster-wide window above.
-    runnerSniffingTime: 90s
   # Signing posture of the node-agent, written as .policy.mode of the trust policy
   # (node-agent-bundle-policy ConfigMap): default leaves the field out, which the agent
   # treats as alert; alert | enforce set it. Enforce refuses unsigned/unverifiable artifacts.
@@ -287,19 +244,6 @@ kubescape:
   # sensor skips produces no profiles at all, so rules bound there can never fire. The
   # sensor's list always wins, and keeping two of them is how a binding ends up promising
   # to watch something nothing watches.
-  # The sensor's memory envelope. Exposed because it is the one figure that has to move per
-  # cluster: a node cycling hundreds of short-lived containers holds far more profile state
-  # than a quiet one, and until now raising it meant editing the vendored chart.
-  nodeAgent:
-    memory:
-      limit: 1400Mi
-      request: 180Mi
-      # The Go heap target, which belongs BELOW the limit. Empty derives it at 80% of the
-      # limit so raising one cannot leave the other behind; the render fails if an explicit
-      # value sits at or above the limit, because then the kernel kills the sensor before the
-      # runtime reclaims and the setting only looks configured. Kubernetes writes Mi, Go
-      # writes MiB - the difference is real, not a typo.
-      goMemLimit: 1120MiB
   # Namespaces the sensor WATCHES but the alert binding leaves out: learned, never judged.
   # The same shape as the target's own treatment while it has no signed-off profile. For
   # profiling a cluster's own system workloads, where a profile is wanted and alerts are
@@ -423,29 +367,6 @@ dx:
 
 bobAutoSBoB:
   enabled: true
-  interval: 3h
-  maxDuration: 24h
-  schedule: "*/15 * * * *"
-  bindPrefix: ""
-  hostProfiles: true
-  hostClass: ""
-  maxOverlays: 3
-  bobctlPath: /usr/bin/bobctl
-  excludeNamespaces:
-    - kube-system
-    - local-path-storage
-    - honey
-    - clickhouse
-    - pl
-    - px-operator
-  includeNamespaces: []
-  resources:
-    requests:
-      cpu: 50m
-      memory: 128Mi
-    limits:
-      cpu: 500m
-      memory: 1Gi
 
 aedx:
   # Common tolerations applied to both adaptive-export and dx-daemon DaemonSets.
@@ -463,3 +384,170 @@ wipeState:
   forensicDb: true
   pixieMetadata: true
   learnedProfiles: false
+
+# Subchart values for bob-daemon (charts/bob-daemon-1.41.0-duckling290.tgz).
+# Dynamic per-shoot overrides (clusterName, namespace, imagePullSecrets,
+# excludeNamespaces minus learnOnlyNamespaces, storageClass, image overrides,
+# bobAutoSBoB.enabled, etc.) are populated by pkg/values/socvalues.go.
+bob-daemon:
+  instanceOverride: "bob-daemon"
+  fullnameOverride: "bob-daemon"
+  namespace: honey
+  imagePullSecrets: "duckling-pull"
+  clusterName: ""
+  excludeNamespaces: "kubescape,kube-system,kube-public,kube-node-lease,kubeconfig,local-path-storage,gmp-system,gmp-public,storm,lightening,cert-manager,kube-flannel,ingress-nginx,honey,clickhouse,chain-loadgen,pl,olm,px-operator,tailscale-system,traefik,cilium-secrets,external-dns"
+  includeNamespaces: ""
+  certificates:
+    strategy: initContainer
+    certgen:
+      image:
+        repository: docker.io/entlein/duckling
+        tag: "kubectl-1.36.1"
+        pullPolicy: IfNotPresent
+  alertCRD:
+    installDefault: false
+    scopeClustered: true
+    scopeNamespaced: false
+  capabilities:
+    admissionController: disable
+    hostProfileService: enable
+    httpDetection: enable
+    networkPolicyService: enable
+    nodeSbomGeneration: disable
+    operator: enable
+    runtimeDetection: enable
+    runtimeObservability: enable
+    scanEmbeddedSBOMs: disable
+    seccompProfileBackend: crd
+    seccompProfileService: enable
+    syncSBOM: disable
+  persistence:
+    storageClass: local-path
+    keepOnUninstall: false
+    annotations:
+      resources.gardener.cloud/ignore: "true"
+  storage:
+    maxSniffingTimePerContainer: "24h"
+    image:
+      repository: docker.io/entlein/duckling
+      tag: m3-c4521b35-lts287
+      digest: sha256:6db0b48345e52055186c59a6ae7a73f96d9b5e0e13d090798462e5556c64b3e1
+      pullPolicy: IfNotPresent
+    apiService:
+      annotations:
+        resources.gardener.cloud/ignore: "true"
+    resources:
+      requests:
+        cpu: 100m
+        memory: 400Mi
+      limits:
+        cpu: 1500m
+        memory: 4Gi
+    env:
+      - name: ENABLE_PROFILER
+        value: "1"
+  operator:
+    image:
+      repository: docker.io/entlein/duckling
+      tag: operator-fd64f3db
+      pullPolicy: IfNotPresent
+    resources:
+      requests:
+        cpu: 50m
+        memory: 100Mi
+      limits:
+        cpu: 300m
+        memory: 300Mi
+  nodeAgent:
+    image:
+      repository: docker.io/entlein/duckling
+      tag: v0.1.0-lts290-d9622423
+      digest: sha256:f9b5c11e3071e41a06b2a29e894e1fc33ab438a0385ab24ce48439fce3094833
+      pullPolicy: IfNotPresent
+    resources:
+      requests:
+        cpu: 100m
+        memory: 180Mi
+      limits:
+        cpu: 500m
+        memory: 1400Mi
+    env:
+      - name: NodeName
+        valueFrom:
+          fieldRef:
+            fieldPath: spec.nodeName
+      - name: ENABLE_PROFILER
+        value: "1"
+    directAlerts:
+      enabled: true
+      keygen:
+        enabled: true
+        helmHooks: false
+        annotations:
+          resources.gardener.cloud/ignore: "true"
+    config:
+      learningPeriod: 15s
+      updatePeriod: 30s
+      maxLearningPeriod: 10m
+      hostProfileUpdatePeriod: 30m
+      dnsReportFailures: true
+      nestedContainers:
+        enabled: false
+        rules: [R0010, R1002, R1004, R1005, R1006, R1015, R1032]
+      alertDeduplication:
+        bypass: true
+      ruleCooldown:
+        ruleCooldownDuration: 0h
+        ruleCooldownAfterCount: 1000000000
+        ruleCooldownOnProfileFailure: false
+        ruleCooldownMaxSize: 20000
+      eventDedup:
+        enabled: false
+      fim:
+        dedupConfig:
+          dedupEnabled: false
+      suggester:
+        enabled: true
+        bobctlPath: /usr/bin/bobctl
+        workDir: /tmp/suggester
+        queueSize: 64
+        eventInterval: 10m
+        maxPerMinute: 60
+        timeout: 60s
+        mode: whole
+        scope: full
+        defaultBundle: ""
+        delta:
+          enabled: true
+          expiry: 24h
+          argsLiteralCap: 3
+        peers:
+          enabled: true
+          crossNamespace: false
+  bobAutoSBoB:
+    enabled: true
+    schedule: "*/15 * * * *"
+    interval: 3h
+    maxDuration: 24h
+    hostProfiles: true
+    maxOverlays: 3
+    excludeNamespaces:
+      - kube-system
+      - local-path-storage
+      - honey
+      - clickhouse
+      - pl
+      - px-operator
+    includeNamespaces: []
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 1Gi
+    image:
+      repository: docker.io/entlein/duckling
+      tag: v0.1.0-lts290-d9622423
+      digest: sha256:f9b5c11e3071e41a06b2a29e894e1fc33ab438a0385ab24ce48439fce3094833
+      pullPolicy: IfNotPresent
