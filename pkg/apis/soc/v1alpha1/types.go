@@ -26,15 +26,16 @@ type SOCConfig struct {
 
 	Mode string `json:"mode,omitempty"`
 
-	Pixie       *Pixie              `json:"pixie,omitempty"`
-	ClickHouse  *ClickHouse         `json:"clickhouse,omitempty"`
-	Detection   *Detection          `json:"detection,omitempty"`
-	Profiles    *Profiles           `json:"profiles,omitempty"`
-	Target      *Target             `json:"target,omitempty"`
-	Components  *Components         `json:"components,omitempty"`
-	Credentials *Credentials        `json:"credentials,omitempty"`
-	Tolerations []corev1.Toleration `json:"tolerations,omitempty"`
-	WipeState   *WipeState          `json:"wipeState,omitempty"`
+	Pixie          *Pixie              `json:"pixie,omitempty"`
+	ClickHouse     *ClickHouse         `json:"clickhouse,omitempty"`
+	Detection      *Detection          `json:"detection,omitempty"`
+	Profiles       *Profiles           `json:"profiles,omitempty"`
+	Target         *Target             `json:"target,omitempty"`
+	Components     *Components         `json:"components,omitempty"`
+	Credentials    *Credentials        `json:"credentials,omitempty"`
+	Tolerations    []corev1.Toleration `json:"tolerations,omitempty"`
+	WipeState      *WipeState          `json:"wipeState,omitempty"`
+	AdaptiveExport *AdaptiveExport     `json:"adaptiveExport,omitempty"`
 	// Image overrides keyed like values.images (pixieOperator, nodeAgent, ...).
 	Images map[string]string `json:"images,omitempty"`
 }
@@ -179,4 +180,11 @@ type WipeState struct {
 	ForensicDB      *bool   `json:"forensicDb,omitempty"`
 	PixieMetadata   *bool   `json:"pixieMetadata,omitempty"`
 	LearnedProfiles *bool   `json:"learnedProfiles,omitempty"`
+}
+
+// AdaptiveExport holds per-shoot adaptive-export runtime overrides.
+type AdaptiveExport struct {
+	// MigrateEngines controls ADAPTIVE_MIGRATE_ENGINES (chart default true). Set false on
+	// existing shoots with extra columns that must not be rebuilt from schema.sql.
+	MigrateEngines *bool `json:"migrateEngines,omitempty"`
 }

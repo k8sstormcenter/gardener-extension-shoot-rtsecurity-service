@@ -144,6 +144,11 @@ func (c *SOCConfig) Values() map[string]any {
 			}
 		}
 	}
+	if ae := c.AdaptiveExport; ae != nil {
+		if ae.MigrateEngines != nil {
+			set("adaptiveExport", "migrateEngines", *ae.MigrateEngines)
+		}
+	}
 	if c.Tolerations != nil {
 		set("aedx", "tolerations", c.Tolerations)
 	}

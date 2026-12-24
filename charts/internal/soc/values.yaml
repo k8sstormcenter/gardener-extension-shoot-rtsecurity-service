@@ -384,6 +384,7 @@ kubescape:
 
 adaptiveExport:
   enabled: true
+  migrateEngines: true
   resources:
     requests:
       cpu: 100m
