@@ -11,12 +11,14 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/apimachinery/pkg/util/strategicpatch"
 	"sigs.k8s.io/yaml"
@@ -53,6 +55,8 @@ func TestChartExternalModeDefaults(t *testing.T) {
 		"docker.io/entlein/duckling:v0.1.0-lts290-d9622423@sha256:f9b5c11e3071e41a06b2a29e894e1fc33ab438a0385ab24ce48439fce3094833",
 		`"eventDedup": {"enabled": false}`,
 		`"fim": {"dedupConfig": {"dedupEnabled": false}}`,
+		`"nestedContainersEnabled": false`,
+		`"nestedContainerRules": ["R0010", "R1002", "R1004", "R1005", "R1006", "R1015", "R1032"]`,
 		"value: 100000100",
 	} {
 		if !strings.Contains(out, want) {
@@ -485,5 +489,127 @@ func TestVizierPemPatchAndMigrateEngines(t *testing.T) {
 	}
 	if err := applyPemPatchAndValidateProbes(pemPatch); err != nil {
 		t.Fatalf("rendered vizier-pem patch failed K8s probe validation: %v", err)
+	}
+}
+
+func extractRBACRules(t *testing.T, manifest, kind, name string) []rbacv1.PolicyRule {
+	t.Helper()
+	for _, doc := range strings.Split(manifest, "\n---") {
+		var meta struct {
+			Kind     string `json:"kind"`
+			Metadata struct {
+				Name string `json:"name"`
+			} `json:"metadata"`
+			Rules []rbacv1.PolicyRule `json:"rules"`
+		}
+		if err := yaml.Unmarshal([]byte(doc), &meta); err != nil {
+			continue
+		}
+		if meta.Kind == kind && meta.Metadata.Name == name {
+			return meta.Rules
+		}
+	}
+	t.Fatalf("did not find %s/%s in rendered manifest", kind, name)
+	return nil
+}
+
+func TestBobAutoSBoBRBACMatchesBobDaemonChart(t *testing.T) {
+	if testing.Short() || os.Getenv("SOC_OFFLINE_TESTS") == "1" {
+		t.Skip("skipping upstream bob-daemon chart comparison in short/offline mode")
+	}
+	if _, err := exec.LookPath("helm"); err != nil {
+		t.Skip("helm not installed")
+	}
+
+	valuesBytes, err := os.ReadFile(filepath.Join("..", "..", "charts", "internal", "soc", "values.yaml"))
+	if err != nil {
+		t.Fatalf("read values.yaml: %v", err)
+	}
+	var vals struct {
+		Images struct {
+			NodeAgent string `json:"nodeAgent"`
+		} `json:"images"`
+	}
+	if err := yaml.Unmarshal(valuesBytes, &vals); err != nil {
+		t.Fatalf("unmarshal values.yaml: %v", err)
+	}
+	re := regexp.MustCompile(`lts(\d+)`)
+	m := re.FindStringSubmatch(vals.Images.NodeAgent)
+	if len(m) != 2 {
+		t.Fatalf("could not extract lts<N> version from images.nodeAgent=%q", vals.Images.NodeAgent)
+	}
+	chartVersion := "1.41.0-duckling" + m[1]
+
+	tmpDir := t.TempDir()
+	pullOut, err := exec.Command(
+		"helm", "pull",
+		"--repo", "https://k8sstormcenter.github.io/helm-charts",
+		"bob-daemon",
+		"--version", chartVersion,
+		"--untar",
+		"--untardir", tmpDir,
+	).CombinedOutput()
+	if err != nil {
+		t.Fatalf("helm pull bob-daemon %s failed: %v\n%s", chartVersion, err, string(pullOut))
+	}
+	bobChartDir := filepath.Join(tmpDir, "bob-daemon")
+
+	cases := []struct {
+		name      string
+		socArgs   []string
+		bobArgs   []string
+		checkRole bool
+	}{
+		{
+			name: "cluster-wide (empty includeNamespaces)",
+			socArgs: []string{
+				"--set", "pixie.mode=standalone-pem",
+				"--set", "pixie.clusterName=test-shoot",
+			},
+			bobArgs: []string{
+				"-s", "templates/node-agent/auto-sbob.yaml",
+				"--set", "bobAutoSBoB.enabled=true",
+			},
+		},
+		{
+			name: "namespaced (includeNamespaces set)",
+			socArgs: []string{
+				"--set", "pixie.mode=standalone-pem",
+				"--set", "pixie.clusterName=test-shoot",
+				"--set", "bobAutoSBoB.includeNamespaces={ns-a}",
+			},
+			bobArgs: []string{
+				"-s", "templates/node-agent/auto-sbob.yaml",
+				"--set", "bobAutoSBoB.enabled=true",
+				"--set", "bobAutoSBoB.includeNamespaces={ns-a}",
+			},
+			checkRole: true,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			socOut := renderSOCChart(t, tc.socArgs...)
+			bobCmdArgs := append([]string{"template", "bob-daemon", bobChartDir}, tc.bobArgs...)
+			bobBytes, err := exec.Command("helm", bobCmdArgs...).CombinedOutput()
+			if err != nil {
+				t.Fatalf("helm template bob-daemon %s failed: %v\n%s", chartVersion, err, string(bobBytes))
+			}
+			bobOut := string(bobBytes)
+
+			gotCluster := extractRBACRules(t, socOut, "ClusterRole", "bob-auto-sbob-reader")
+			wantCluster := extractRBACRules(t, bobOut, "ClusterRole", "bob-auto-sbob-reader")
+			if !reflect.DeepEqual(gotCluster, wantCluster) {
+				t.Errorf("ClusterRole/bob-auto-sbob-reader rules drift from bob-daemon %s:\ngot:  %+v\nwant: %+v", chartVersion, gotCluster, wantCluster)
+			}
+
+			if tc.checkRole {
+				gotRole := extractRBACRules(t, socOut, "Role", "bob-auto-sbob-writer")
+				wantRole := extractRBACRules(t, bobOut, "Role", "bob-auto-sbob-writer")
+				if !reflect.DeepEqual(gotRole, wantRole) {
+					t.Errorf("Role/bob-auto-sbob-writer rules drift from bob-daemon %s:\ngot:  %+v\nwant: %+v", chartVersion, gotRole, wantRole)
+				}
+			}
+		})
 	}
 }
