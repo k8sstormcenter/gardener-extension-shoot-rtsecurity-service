@@ -148,15 +148,23 @@ func (a *actuator) createShootResources(ctx context.Context, log logr.Logger, re
 	if err != nil {
 		return fmt.Errorf("could not generate SOC configuration: %w", err)
 	}
-	release, err := renderer.RenderEmbeddedFS(charts.InternalChart, filepath.Join(charts.InternalChartsPath, constants.SOCChartname), constants.SOCChartname, metav1.NamespaceSystem, chartValues)
+	chartPath := filepath.Join(charts.InternalChartsPath, constants.SOCChartname)
+	release, err := renderer.RenderEmbeddedFS(charts.InternalChart, chartPath, constants.SOCChartname, metav1.NamespaceDefault, chartValues)
 	if err != nil {
 		return fmt.Errorf("could not render chart for shoot: %w", err)
+	}
+	crdManifest, err := values.RenderEmbeddedChartCRDs(charts.InternalChart, chartPath, chartValues)
+	if err != nil {
+		return fmt.Errorf("could not render chart CRDs for shoot: %w", err)
 	}
 
 	// Compressed, not plain: a ManagedResource's data rides in a Secret, which Kubernetes
 	// caps at 1 MiB, and this chart's manifest passes that on its own once the CRDs of a
 	// workload controller are in it. GRM decompresses any key ending in .br.
 	registry := managedresources.NewRegistry(kubernetes.ShootScheme, kubernetes.ShootCodec, kubernetes.ShootSerializer)
+	if len(crdManifest) > 0 {
+		registry.AddSerialized(constants.SOCChartname+"-crds.yaml", crdManifest)
+	}
 	registry.AddSerialized(constants.SOCChartname+".yaml", release.Manifest())
 	data, err := registry.SerializedObjects()
 	if err != nil {

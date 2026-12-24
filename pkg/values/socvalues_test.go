@@ -30,7 +30,7 @@ func renderSOCChart(t *testing.T, setArgs ...string) string {
 		t.Skip("helm not installed")
 	}
 	chartDir := filepath.Join("..", "..", "charts", "internal", "soc")
-	args := append([]string{"template", "soc", chartDir}, setArgs...)
+	args := append([]string{"template", "soc", chartDir, "--include-crds"}, setArgs...)
 	out, err := exec.Command("helm", args...).CombinedOutput()
 	if err != nil {
 		t.Fatalf("helm template failed: %v\n%s", err, string(out))
@@ -53,15 +53,60 @@ func TestChartExternalModeDefaults(t *testing.T) {
 		"docker.io/tanzeee/adaptive-export:0.16.99-rc8@sha256:770899ae9357410331d9f32ee6e5202d88916c477a2fc7692411d2d306ad9907",
 		"docker.io/tanzeee/dx-daemon:0.6.0-active-rc132-rc1@sha256:2b6dc7866f46542a7d0730a4d1cb78bc982636c5d08190657f2d91d1d6758ea8",
 		"docker.io/entlein/duckling:v0.1.0-lts290-d9622423@sha256:f9b5c11e3071e41a06b2a29e894e1fc33ab438a0385ab24ce48439fce3094833",
-		`"eventDedup": {"enabled": false}`,
-		`"fim": {"dedupConfig": {"dedupEnabled": false}}`,
-		`"nestedContainersEnabled": false`,
-		`"nestedContainerRules": ["R0010", "R1002", "R1004", "R1005", "R1006", "R1015", "R1032"]`,
 		"value: 100000100",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("external render missing %q", want)
 		}
+	}
+	var foundBobDaemonCM bool
+	for _, doc := range strings.Split(out, "\n---") {
+		var cm struct {
+			Kind     string `json:"kind"`
+			Metadata struct {
+				Name string `json:"name"`
+			} `json:"metadata"`
+			Data map[string]string `json:"data"`
+		}
+		if err := yaml.Unmarshal([]byte(doc), &cm); err != nil {
+			continue
+		}
+		if cm.Kind == "ConfigMap" && cm.Metadata.Name == "bob-daemon" {
+			foundBobDaemonCM = true
+			var cfg struct {
+				EventDedup struct {
+					Enabled bool `json:"enabled"`
+				} `json:"eventDedup"`
+				FIM struct {
+					DedupConfig struct {
+						DedupEnabled bool `json:"dedupEnabled"`
+					} `json:"dedupConfig"`
+				} `json:"fim"`
+				NestedContainersEnabled bool     `json:"nestedContainersEnabled"`
+				NestedContainerRules    []string `json:"nestedContainerRules"`
+			}
+			raw := cm.Data["config.json"]
+			if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
+				t.Fatalf("parse ConfigMap/bob-daemon config.json: %v\n%s", err, raw)
+			}
+			if cfg.EventDedup.Enabled {
+				t.Errorf("eventDedup.enabled = true, want false")
+			}
+			if cfg.FIM.DedupConfig.DedupEnabled {
+				t.Errorf("fim.dedupConfig.dedupEnabled = true, want false")
+			}
+			if cfg.NestedContainersEnabled {
+				t.Errorf("nestedContainersEnabled = true, want false")
+			}
+			wantRules := []string{"R0010", "R1002", "R1004", "R1005", "R1006", "R1015", "R1032"}
+			if !reflect.DeepEqual(cfg.NestedContainerRules, wantRules) {
+				t.Errorf("nestedContainerRules = %v, want %v", cfg.NestedContainerRules, wantRules)
+			}
+			break
+		}
+	}
+	if !foundBobDaemonCM {
+		t.Fatalf("external render missing ConfigMap/bob-daemon")
 	}
 	if strings.Contains(out, "globalDefault: false") {
 		t.Errorf("bob-critical PriorityClass should omit globalDefault: false")
@@ -124,10 +169,10 @@ func TestChartBobAutoSBoBDisabled(t *testing.T) {
 	out := renderSOCChart(t,
 		"--set", "pixie.mode=standalone-pem",
 		"--set", "pixie.clusterName=test-shoot",
-		"--set", "bobAutoSBoB.enabled=false",
+		"--set", "bob-daemon.bobAutoSBoB.enabled=false",
 	)
 	if strings.Contains(out, "name: bob-auto-sbob") {
-		t.Errorf("render with bobAutoSBoB.enabled=false should omit bob-auto-sbob")
+		t.Errorf("render with bob-daemon.bobAutoSBoB.enabled=false should omit bob-auto-sbob")
 	}
 }
 
@@ -576,7 +621,7 @@ func TestBobAutoSBoBRBACMatchesBobDaemonChart(t *testing.T) {
 			socArgs: []string{
 				"--set", "pixie.mode=standalone-pem",
 				"--set", "pixie.clusterName=test-shoot",
-				"--set", "bobAutoSBoB.includeNamespaces={ns-a}",
+				"--set", "bob-daemon.bobAutoSBoB.includeNamespaces={ns-a}",
 			},
 			bobArgs: []string{
 				"-s", "templates/node-agent/auto-sbob.yaml",

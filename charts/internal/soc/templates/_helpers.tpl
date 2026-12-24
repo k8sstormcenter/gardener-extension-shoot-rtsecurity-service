@@ -13,20 +13,6 @@ https://dx_reader@{{ include "soc.clickhouse.host" . }}:8443/forensic_db
 {{- end }}
 
 {{/*
-Namespaces the sensor ignores entirely. The target's namespace is NOT one of them, even
-before it has a profile: an ignored namespace produces no profiles either, and the evidence
-from ungoverned runs is exactly what the signoff loop needs as input.
-*/}}
-{{- define "soc.kubescape.excludeNamespaces" -}}
-{{- $out := list -}}
-{{- range .Values.kubescape.excludeNamespaces -}}
-{{- if not (has . $.Values.kubescape.learnOnlyNamespaces) -}}
-{{- $out = append $out . -}}
-{{- end -}}
-{{- end -}}
-{{- $out | uniq | join "," -}}
-{{- end }}
-{{/*
 Namespaces the alert binding leaves out: the same list the sensor ignores, plus the
 target's while it has no signed-off profile.
 
@@ -74,84 +60,6 @@ alerts against it: the loop looks like detection and is an artefact.
 {{- end -}}
 {{- end }}
 
-{{- define "soc.kubescape.nodeAgentConfig" -}}
-{
-    "applicationProfileServiceEnabled": true,
-    "backendStorageEnabled": false,
-    "prometheusExporterEnabled": true,
-    "runtimeDetectionEnabled": true,
-    "httpDetectionEnabled": true,
-    "hostProfileServiceEnabled": true,
-    "hostProfileUpdateDataPeriod": {{ .Values.kubescape.learn.hostProfileUpdatePeriod | quote }},
-    "directAlerts": {"enabled": true, "port": 50405, "jwtPublicKeyPath": "/etc/bob-daemon-direct/public.pem", "windowBytes": 67108864},
-    "dnsReportFailures": {{ .Values.kubescape.dnsReportFailures }},
-    "nestedContainersEnabled": false,
-    "nestedContainerRules": ["R0010", "R1002", "R1004", "R1005", "R1006", "R1015", "R1032"],
-    "networkServiceEnabled": true,
-    "malwareDetectionEnabled": false,
-    "hostMalwareSensorEnabled": false,
-    "hostNetworkSensorEnabled": false,
-    "hostSensorEnabled": true,
-    "hostSensorInterval": "5m",
-    "nodeProfileServiceEnabled": false,
-    "networkStreamingEnabled": false,
-    "maxImageSize": 5.36870912e+09,
-    "maxSBOMSize": 2.097152e+07,
-    "sbomGenerationEnabled": false,
-    "enableEmbeddedSBOMs": false,
-    "seccompServiceEnabled": true,
-    "seccompProfileBackend": "crd",
-    "initialDelay": {{ .Values.kubescape.learn.initialDelay | quote }},
-    "updateDataPeriod": {{ .Values.kubescape.learn.updatePeriod | quote }},
-    "nodeProfileInterval": "10m",
-    "networkStreamingInterval": "2m",
-    "maxSniffingTimePerContainer": {{ .Values.kubescape.learn.maxSniffingTime | quote }},
-    "bundleTrustPolicyPath": "/etc/bundle/trust-policy.json",
-    "excludeNamespaces": {{ include "soc.kubescape.excludeNamespaces" . | quote }},
-    "excludeLabels":null,
-    "exporters": {
-      "alertManagerExporterUrls":[],
-      "stdoutExporter":true,
-      "syslogExporterURL": ""
-    },
-    "excludeJsonPaths":null,
-    "ruleCooldown": {
-        "ruleCooldownDuration": "0h",
-        "ruleCooldownAfterCount": 1e+09,
-        "ruleCooldownOnProfileFailure": false,
-        "ruleCooldownMaxSize": 20000
-    },
-    "alertDeduplication": {
-        "bypass": true
-    },
-    "eventDedup": {"enabled": false},
-    "fim": {"dedupConfig": {"dedupEnabled": false}},
-    "scanFailureReporting": false,
-    "suggester": {
-        "enabled": {{ .Values.kubescape.suggester.enabled }},
-        "bobctlPath": "/usr/bin/bobctl",
-        "workDir": "/tmp/suggester",
-        "queueSize": 64,
-        "eventInterval": "10m",
-        "maxPerMinute": {{ .Values.kubescape.suggester.maxPerMinute }},
-        "timeout": {{ .Values.kubescape.suggester.timeout | quote }},
-        "mode": {{ .Values.kubescape.suggester.mode | quote }},
-        "scope": {{ .Values.kubescape.suggester.scope | quote }},
-        "defaultBundle": "",
-        "delta": {
-            "enabled": {{ .Values.kubescape.suggester.delta.enabled }},
-            "expiry": {{ .Values.kubescape.suggester.delta.expiry | quote }},
-            "argsLiteralCap": 3
-        },
-        "peers": {
-            "enabled": {{ .Values.kubescape.suggester.peers.enabled }},
-            "crossNamespace": {{ .Values.kubescape.suggester.peers.crossNamespace }}
-        },
-        "skipNamespaces": ["kube-system", {{ .Values.namespaces.honey | quote }}]
-    }
-}
-{{- end }}
-
 {{/*
 soc.targets normalises the workload declaration to a list, so every guard and every
 consumer reads one shape.
@@ -187,72 +95,3 @@ path of a change made for prod.
 {{- end -}}
 {{- $out | toJson -}}
 {{- end -}}
-
-{{/*
-soc.kubescape.agentVersion is the sensor's own version, taken from the image reference so it
-cannot drift from the binary that reports it.
-
-It was a literal, and an image-only bump left it naming the previous release while the
-running binary was the next one: every alert payload then carried the wrong agentVersion,
-and the only way to notice was to compare a label against a digest. A value derived from
-the image is wrong only if the tag is wrong.
-
-The reference is <repo>:<tag>@<digest>, so the digest goes first and the tag is what follows
-the last colon. A reference pinned by digest alone has no tag to read, and guessing would
-reintroduce the same lie, so that fails the render.
-*/}}
-{{- define "soc.kubescape.agentVersion" -}}
-{{- $ref := .Values.images.nodeAgent -}}
-{{- $noDigest := first (splitList "@" $ref) -}}
-{{- $parts := splitList ":" $noDigest -}}
-{{- if lt (len $parts) 2 -}}
-{{- fail (printf "images.nodeAgent is %q, which carries no tag, so the agent version cannot be derived from it. The version is reported in every alert payload, so it is not defaulted: pin the image as <repo>:<tag>@<digest>." $ref) -}}
-{{- end -}}
-{{- $tag := last $parts -}}
-{{- if or (eq $tag "") (contains "/" $tag) -}}
-{{- fail (printf "images.nodeAgent is %q and the text after its last colon (%q) is not a tag. The agent version is reported in every alert payload, so a wrong one is worse than a failed render." $ref $tag) -}}
-{{- end -}}
-{{- $tag -}}
-{{- end }}
-
-{{/*
-soc.kubescape.goMemLimit is the sensor's Go heap target.
-
-It belongs below the cgroup limit, never at or above it: Go only starts reclaiming as it
-approaches this figure, so a target at the limit means the kernel kills the process before
-the runtime has reason to act, and a target above it means the setting does nothing at all.
-Both read as "configured" and neither reports an error.
-
-Left empty it is derived at 80% of the limit, so raising the limit alone cannot leave the
-target behind — the mistake this chart has already made once with a version literal. The
-derivation understands a whole number of Mi or Gi, which is what a limit is written as here;
-anything else fails rather than guessing, because a silently wrong target is the failure it
-exists to prevent. Note the units differ by design: Kubernetes writes Mi, Go writes MiB.
-*/}}
-{{- define "soc.kubescape.memMiB" -}}
-{{- $q := . -}}
-{{- if hasSuffix "Mi" $q -}}
-{{- trimSuffix "Mi" $q | atoi -}}
-{{- else if hasSuffix "Gi" $q -}}
-{{- mul (trimSuffix "Gi" $q | atoi) 1024 -}}
-{{- else -}}
-0
-{{- end -}}
-{{- end }}
-
-{{- define "soc.kubescape.goMemLimit" -}}
-{{- $m := .Values.kubescape.nodeAgent.memory -}}
-{{- $limMiB := include "soc.kubescape.memMiB" $m.limit | atoi -}}
-{{- if $m.goMemLimit -}}
-{{- $gotMiB := include "soc.kubescape.memMiB" (trimSuffix "B" $m.goMemLimit) | atoi -}}
-{{- if and (gt $limMiB 0) (gt $gotMiB 0) (ge $gotMiB $limMiB) -}}
-{{- fail (printf "kubescape.nodeAgent.memory.goMemLimit is %s and the limit is %s. A heap target at or above the cgroup limit means the kernel kills the sensor before the runtime has any reason to reclaim, so the setting does nothing except hide that." $m.goMemLimit $m.limit) -}}
-{{- end -}}
-{{- $m.goMemLimit -}}
-{{- else -}}
-{{- if le $limMiB 0 -}}
-{{- fail (printf "kubescape.nodeAgent.memory.limit is %q, which is not a whole number of Mi or Gi, so the heap target cannot be derived from it. Set kubescape.nodeAgent.memory.goMemLimit explicitly." $m.limit) -}}
-{{- end -}}
-{{- printf "%dMiB" (div (mul $limMiB 8) 10) -}}
-{{- end -}}
-{{- end }}
