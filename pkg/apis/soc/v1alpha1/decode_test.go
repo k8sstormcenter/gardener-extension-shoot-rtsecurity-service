@@ -37,6 +37,8 @@ wipeState:
   forensicDb: true
   pixieMetadata: false
   learnedProfiles: true
+adaptiveExport:
+  migrateEngines: false
 images:
   nodeAgent: example/agent:1
 `)
@@ -79,6 +81,9 @@ images:
 	}
 	if _, ok := v["aedx"].(map[string]any)["tolerations"]; !ok {
 		t.Fatalf("expected aedx.tolerations to be set: %v", v["aedx"])
+	}
+	if v["adaptiveExport"].(map[string]any)["migrateEngines"] != false {
+		t.Fatalf("expected adaptiveExport.migrateEngines=false: %v", v["adaptiveExport"])
 	}
 }
 

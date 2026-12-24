@@ -233,7 +233,7 @@ spec:
         - name: ADAPTIVE_TRIGGER_POLL
           value: "false"
         - name: ADAPTIVE_MIGRATE_ENGINES
-          value: "true"
+          value: {{ ternary "true" "false" .Values.adaptiveExport.migrateEngines | quote }}
         - name: ADAPTIVE_RECONCILE
           value: "true"
         - name: DEPLOY_TRACEPOINTS

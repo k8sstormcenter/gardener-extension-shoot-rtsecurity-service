@@ -3,6 +3,7 @@
 package values
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +14,12 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/util/intstr"
+	"k8s.io/apimachinery/pkg/util/strategicpatch"
+	"sigs.k8s.io/yaml"
 )
 
 func renderSOCChart(t *testing.T, setArgs ...string) string {
@@ -373,5 +380,110 @@ users: []
 	want := []string{"/apis/profiles.sbob/v1beta1/namespaces/ns1/runtimeprofiles/p1-learned"}
 	if !reflect.DeepEqual(deleted, want) {
 		t.Fatalf("deleted runtimeprofiles = %v, want %v", deleted, want)
+	}
+}
+
+func probeHasHandler(p *corev1.Probe) bool {
+	return p.HTTPGet != nil || p.Exec != nil || p.TCPSocket != nil || p.GRPC != nil
+}
+
+func applyPemPatchAndValidateProbes(patchJSON string) error {
+	base := appsv1.DaemonSet{
+		Spec: appsv1.DaemonSetSpec{
+			Template: corev1.PodTemplateSpec{
+				Spec: corev1.PodSpec{
+					Containers: []corev1.Container{
+						{
+							Name:  "pem",
+							Image: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-beta.5",
+							ReadinessProbe: &corev1.Probe{
+								ProbeHandler: corev1.ProbeHandler{
+									HTTPGet: &corev1.HTTPGetAction{
+										Path: "/readyz",
+										Port: intstr.FromInt32(8090),
+									},
+								},
+								InitialDelaySeconds: 1,
+								PeriodSeconds:       2,
+								FailureThreshold:    3,
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+	origBytes, err := json.Marshal(base)
+	if err != nil {
+		return err
+	}
+	mergedBytes, err := strategicpatch.StrategicMergePatch(origBytes, []byte(patchJSON), appsv1.DaemonSet{})
+	if err != nil {
+		return err
+	}
+	var merged appsv1.DaemonSet
+	if err := json.Unmarshal(mergedBytes, &merged); err != nil {
+		return err
+	}
+	for _, c := range merged.Spec.Template.Spec.Containers {
+		for name, p := range map[string]*corev1.Probe{
+			"livenessProbe":  c.LivenessProbe,
+			"readinessProbe": c.ReadinessProbe,
+			"startupProbe":   c.StartupProbe,
+		} {
+			if p != nil && !probeHasHandler(p) {
+				return fmt.Errorf("container %q %s has no handler (rejected by K8s DaemonSet validation)", c.Name, name)
+			}
+		}
+	}
+	return nil
+}
+
+func TestVizierPemPatchAndMigrateEngines(t *testing.T) {
+	// 1. Default ADAPTIVE_MIGRATE_ENGINES is "true", overridable per shoot to "false".
+	defOut := renderSOCChart(t,
+		"--set", "pixie.cloudAddr=withpixie.ai:443",
+		"--set", "pixie.clusterName=test-shoot",
+		"--set", "credentials.pixieApiKey=dummy-api-key",
+	)
+	if !strings.Contains(defOut, "- name: ADAPTIVE_MIGRATE_ENGINES\n          value: \"true\"") {
+		t.Fatalf("expected default ADAPTIVE_MIGRATE_ENGINES=\"true\"")
+	}
+	offOut := renderSOCChart(t,
+		"--set", "pixie.cloudAddr=withpixie.ai:443",
+		"--set", "pixie.clusterName=test-shoot",
+		"--set", "credentials.pixieApiKey=dummy-api-key",
+		"--set", "adaptiveExport.migrateEngines=false",
+	)
+	if !strings.Contains(offOut, "- name: ADAPTIVE_MIGRATE_ENGINES\n          value: \"false\"") {
+		t.Fatalf("expected adaptiveExport.migrateEngines=false to render ADAPTIVE_MIGRATE_ENGINES=\"false\"")
+	}
+
+	// 2. Extract vizier-pem strategic merge patch from rendered Vizier CR and prove:
+	//    (a) old handler-less livenessProbe patch fails K8s probe handler validation, and
+	//    (b) current rendered vizier-pem patch succeeds with valid handlers on all probes.
+	oldBrokenPatch := `{"spec":{"template":{"spec":{"containers":[{"name":"pem","livenessProbe":{"timeoutSeconds":10,"periodSeconds":20,"failureThreshold":5}}]}}}}`
+	if err := applyPemPatchAndValidateProbes(oldBrokenPatch); err == nil {
+		t.Fatalf("expected old handler-less livenessProbe patch to fail validation")
+	}
+
+	var pemPatch string
+	for _, doc := range strings.Split(defOut, "\n---") {
+		var obj struct {
+			Kind string `json:"kind"`
+			Spec struct {
+				Patches map[string]string `json:"patches"`
+			} `json:"spec"`
+		}
+		if err := yaml.Unmarshal([]byte(doc), &obj); err == nil && obj.Kind == "Vizier" {
+			pemPatch = obj.Spec.Patches["vizier-pem"]
+			break
+		}
+	}
+	if pemPatch == "" {
+		t.Fatalf("did not find Vizier spec.patches.vizier-pem in rendered output")
+	}
+	if err := applyPemPatchAndValidateProbes(pemPatch); err != nil {
+		t.Fatalf("rendered vizier-pem patch failed K8s probe validation: %v", err)
 	}
 }
