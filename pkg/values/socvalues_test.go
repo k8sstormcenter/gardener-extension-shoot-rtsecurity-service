@@ -50,8 +50,10 @@ func TestChartExternalModeDefaults(t *testing.T) {
 		"profiles.sbob",
 		"name: bob-auto-sbob",
 		"DNS answer outside the profiled addresses",
-		"docker.io/tanzeee/adaptive-export:0.16.99-rc8@sha256:770899ae9357410331d9f32ee6e5202d88916c477a2fc7692411d2d306ad9907",
-		"docker.io/tanzeee/dx-daemon:0.6.0-active-rc132-rc1@sha256:2b6dc7866f46542a7d0730a4d1cb78bc982636c5d08190657f2d91d1d6758ea8",
+		"docker.io/tanzeee/adaptive-export:0.16.99-rc13@sha256:e7d7d6d5cde25e587aad12b1abe030fba2b89124ad407abcf370eee8b42d29b0",
+		"docker.io/tanzeee/dx-daemon:0.6.0-active-rc137-rc1@sha256:888d00d65abd4ad6b4f512f7aa5feefaeb6527f82b7c47274d8b8f846560f93d",
+		"ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-beta.5@sha256:f9b6aa379f68938bc1a3add7328b7f3dbccf1b69800750e6d5afe0e6ef2f5818",
+		"version: 0.14.23-beta.8",
 		"docker.io/entlein/duckling:v0.1.0-lts290-d9622423@sha256:f9b5c11e3071e41a06b2a29e894e1fc33ab438a0385ab24ce48439fce3094833",
 		`"eventDedup": {"enabled": false}`,
 		`"fim": {"dedupConfig": {"dedupEnabled": false}}`,
@@ -65,6 +67,9 @@ func TestChartExternalModeDefaults(t *testing.T) {
 	}
 	if strings.Contains(out, "globalDefault: false") {
 		t.Errorf("bob-critical PriorityClass should omit globalDefault: false")
+	}
+	if strings.Contains(out, "stirling_bpf_loop_limit") {
+		t.Errorf("external render should not hardcode --stirling_bpf_loop_limit")
 	}
 	if strings.Contains(out, "name: vizier-pem\n") {
 		t.Errorf("external render should not contain standalone vizier-pem DaemonSet")
@@ -96,7 +101,7 @@ func TestChartStandalonePemMode(t *testing.T) {
 	)
 	for _, want := range []string{
 		"name: vizier-pem",
-		"ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-beta.5@sha256:ec2f5b9ad71df4d76af6a260e1a28ca61cefd5d5f4fe9debb1ab7df1c0b82d6c",
+		"ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-beta.8@sha256:93ef1ff4ffded9e5d01839e019dbba0153250384b47af32565ca17febe70c5ef",
 		"PL_STANDALONE_PEM",
 		"DX_STANDALONE_PEM",
 		"ADAPTIVE_MUTATION_ADDR",
@@ -113,10 +118,21 @@ func TestChartStandalonePemMode(t *testing.T) {
 		"name: pl-adaptive-export-secrets",
 		"name: pl-cluster-secrets",
 		"name: service-tls-certs",
+		"stirling_bpf_loop_limit",
 	} {
 		if strings.Contains(out, forbid) {
 			t.Errorf("standalone-pem render should not contain %q", forbid)
 		}
+	}
+
+	// Explicit bpfLoopLimit still renders --stirling_bpf_loop_limit.
+	withLimit := renderSOCChart(t,
+		"--set", "pixie.mode=standalone-pem",
+		"--set", "pixie.clusterName=test-shoot",
+		"--set", "pixie.standalonePem.bpfLoopLimit=45",
+	)
+	if !strings.Contains(withLimit, "--stirling_bpf_loop_limit=45") {
+		t.Errorf("standalone-pem render with explicit bpfLoopLimit=45 missing --stirling_bpf_loop_limit=45")
 	}
 }
 
@@ -399,7 +415,7 @@ func applyPemPatchAndValidateProbes(patchJSON string) error {
 					Containers: []corev1.Container{
 						{
 							Name:  "pem",
-							Image: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-beta.5",
+							Image: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-beta.8",
 							ReadinessProbe: &corev1.Probe{
 								ProbeHandler: corev1.ProbeHandler{
 									HTTPGet: &corev1.HTTPGetAction{
