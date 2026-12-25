@@ -82,6 +82,33 @@ func TestChartExternalModeDefaults(t *testing.T) {
 	if !strings.Contains(out, "memory: 1536Mi") {
 		t.Errorf("expected dx default memory limit 1536Mi")
 	}
+	foundCHDefaultMem := false
+	for _, doc := range strings.Split(out, "\n---") {
+		if strings.Contains(doc, "kind: ClickHouseInstallation") && strings.Contains(doc, "memory: 4Gi") {
+			foundCHDefaultMem = true
+			break
+		}
+	}
+	if !foundCHDefaultMem {
+		t.Errorf("expected ClickHouseInstallation default memory limit 4Gi")
+	}
+	for _, forbid := range []string{
+		"CREATE TABLE IF NOT EXISTS forensic_db.kubescape_profiles",
+		"CREATE TABLE IF NOT EXISTS forensic_db.kubescape_rogueartifacts",
+		"CREATE TABLE IF NOT EXISTS forensic_db.kubescape_trust",
+	} {
+		if strings.Contains(out, forbid) {
+			t.Errorf("clickhouse-schema.yaml must not contain stale DDL %q", forbid)
+		}
+	}
+	for _, want := range []string{
+		"ALTER TABLE forensic_db.alerts MODIFY TTL toDateTime(timestamp) + INTERVAL 30 DAY DELETE;",
+		"ALTER TABLE forensic_db.kubescape_logs MODIFY TTL toDateTime(fromUnixTimestamp64Nano(event_time)) + INTERVAL 30 DAY DELETE;",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("clickhouse-schema.yaml missing %q", want)
+		}
+	}
 	for _, doc := range strings.Split(out, "---") {
 		if strings.Contains(doc, "kind: DaemonSet") && strings.Contains(doc, "name: dx-daemon") && strings.Contains(doc, "operator: Exists") {
 			t.Errorf("dx-daemon DaemonSet should not include hardcoded operator: Exists toleration by default")

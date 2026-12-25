@@ -111,7 +111,7 @@ clickhouse:
       memory: 512Mi
     limits:
       cpu: "1"
-      memory: 3Gi
+      memory: 4Gi
   keeper:
     replicas: 1
     storage: 512Mi

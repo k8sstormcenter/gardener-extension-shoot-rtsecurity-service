@@ -57,8 +57,10 @@ type StandalonePem struct {
 }
 
 type ClickHouse struct {
-	RetentionHours *int    `json:"retentionHours,omitempty"`
-	Storage        *string `json:"storage,omitempty"`
+	RetentionHours     *int    `json:"retentionHours,omitempty"`
+	AlertRetentionDays *int    `json:"alertRetentionDays,omitempty"`
+	MemoryLimit        *string `json:"memoryLimit,omitempty"`
+	Storage            *string `json:"storage,omitempty"`
 	// Host of the central ClickHouse; used in ModeFull only.
 	CentralHost *string `json:"centralHost,omitempty"`
 }

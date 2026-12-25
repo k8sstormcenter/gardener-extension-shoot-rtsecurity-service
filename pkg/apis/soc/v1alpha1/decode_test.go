@@ -1,6 +1,14 @@
 package v1alpha1
 
-import "testing"
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"sigs.k8s.io/yaml"
+)
 
 func TestDecodeValues(t *testing.T) {
 	raw := []byte(`
@@ -17,6 +25,8 @@ pixie:
 clickhouse:
   centralHost: ch.forensic.example
   retentionHours: 72
+  alertRetentionDays: 1
+  memoryLimit: 6Gi
 detection:
   mode: enforce
   rules: ["Exec to pod"]
@@ -49,8 +59,12 @@ images:
 	}
 	v := cfg.Values()
 	ch := v["clickhouse"].(map[string]any)
-	if ch["mode"] != "central" || ch["retentionHours"] != 72 || ch["central"].(map[string]any)["host"] != "ch.forensic.example" {
+	if ch["mode"] != "central" || ch["retentionHours"] != 72 || ch["alertRetentionDays"] != 1 || ch["central"].(map[string]any)["host"] != "ch.forensic.example" {
 		t.Fatalf("clickhouse values: %v", ch)
+	}
+	chRes := ch["resources"].(map[string]any)["limits"].(map[string]any)
+	if chRes["memory"] != "6Gi" {
+		t.Fatalf("clickhouse memory limit: %v", chRes)
 	}
 	px := v["pixie"].(map[string]any)
 	if px["mode"] != "standalone-pem" || px["pemMemoryLimit"] != "2Gi" {
@@ -99,6 +113,10 @@ func TestDecodeRejects(t *testing.T) {
 		"apiVersion: rtsecurity.extensions.gardener.cloud/v1alpha1\nkind: SOCConfig\npixie: {mode: invalid}\n",
 		"apiVersion: rtsecurity.extensions.gardener.cloud/v1alpha1\nkind: SOCConfig\nwipeState: {generation: clean1}\n",
 		"apiVersion: rtsecurity.extensions.gardener.cloud/v1alpha1\nkind: SOCConfig\nwipeState: {generation: clean1, recorded: false}\n",
+		"apiVersion: rtsecurity.extensions.gardener.cloud/v1alpha1\nkind: SOCConfig\nclickhouse: {alertRetentionDays: 0}\n",
+		"apiVersion: rtsecurity.extensions.gardener.cloud/v1alpha1\nkind: SOCConfig\nclickhouse: {alertRetentionDays: -5}\n",
+		"apiVersion: rtsecurity.extensions.gardener.cloud/v1alpha1\nkind: SOCConfig\nclickhouse: {memoryLimit: not-a-quantity}\n",
+		"apiVersion: rtsecurity.extensions.gardener.cloud/v1alpha1\nkind: SOCConfig\nclickhouse: {memoryLimit: \"\"}\n",
 	} {
 		if _, err := Decode([]byte(raw)); err == nil {
 			t.Errorf("accepted %q", raw)
@@ -106,5 +124,54 @@ func TestDecodeRejects(t *testing.T) {
 	}
 	if _, err := Decode([]byte("apiVersion: other.gardener.cloud/v1alpha1\nkind: SomethingElse\n")); err == nil {
 		t.Error("accepted a providerConfig of another kind")
+	}
+}
+
+func TestClickHouseOverridesRenderChart(t *testing.T) {
+	if _, err := exec.LookPath("helm"); err != nil {
+		t.Skip("helm not installed")
+	}
+	raw := []byte(`
+apiVersion: rtsecurity.extensions.gardener.cloud/v1alpha1
+kind: SOCConfig
+clickhouse:
+  alertRetentionDays: 1
+  memoryLimit: 6Gi
+`)
+	cfg, err := Decode(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	valsYAML, err := yaml.Marshal(cfg.Values())
+	if err != nil {
+		t.Fatal(err)
+	}
+	valsFile := filepath.Join(t.TempDir(), "values.yaml")
+	if err := os.WriteFile(valsFile, valsYAML, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	chartDir := filepath.Join("..", "..", "..", "..", "charts", "internal", "soc")
+	outBytes, err := exec.Command(
+		"helm", "template", "soc", chartDir,
+		"-f", valsFile,
+		"--set", "pixie.mode=standalone-pem",
+		"--set", "pixie.clusterName=test-cluster",
+	).CombinedOutput()
+	if err != nil {
+		t.Fatalf("helm template failed: %v\n%s", err, string(outBytes))
+	}
+	out := string(outBytes)
+	if !strings.Contains(out, "INTERVAL 1 DAY DELETE") {
+		t.Errorf("rendered chart missing INTERVAL 1 DAY DELETE")
+	}
+	foundCHMem := false
+	for _, doc := range strings.Split(out, "\n---") {
+		if strings.Contains(doc, "kind: ClickHouseInstallation") && strings.Contains(doc, "memory: 6Gi") {
+			foundCHMem = true
+			break
+		}
+	}
+	if !foundCHMem {
+		t.Errorf("rendered ClickHouseInstallation missing memory: 6Gi")
 	}
 }

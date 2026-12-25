@@ -19,16 +19,16 @@ data:
   schema.sql: |
     -- Forensic SOC ClickHouse schema — KUBESCAPE side only.
     -- ----------------------------------------------------------------------
-    -- This installer creates ONLY the kubescape ingest tables. The 12
-    -- pixie observation tables (http_events, dns_events, redis_events, …)
-    -- and the operator-owned forensic_db.adaptive_attribution table are
-    -- created by the adaptive_export operator at boot, via its embedded
-    -- DDL (see pixie/src/vizier/services/adaptive_export/internal/clickhouse/
-    -- {schema.sql, apply.go}).
+    -- This installer creates and TTL-manages ONLY forensic_db.alerts and
+    -- forensic_db.kubescape_logs. The Pixie observation tables (http_events,
+    -- dns_events, redis_events, …), forensic_db.adaptive_attribution, and the
+    -- kubescape_* mirror tables (kubescape_profiles, kubescape_rogueartifacts,
+    -- kubescape_trust) are created by the adaptive_export operator at boot via
+    -- its embedded DDL.
     --
     -- Owner split:
-    --   soc/tree/clickhouse-lab (this file): forensic_db, alerts, kubescape_logs
-    --   adaptive_export operator (Apply at boot): 12 pixie tables + adaptive_attribution
+    --   this file: forensic_db, alerts, kubescape_logs (create + MODIFY TTL)
+    --   adaptive_export operator (Apply at boot): Pixie tables + adaptive_attribution + kubescape_* mirror tables
     --
     -- The operator refuses to start if any pixie table was auto-created by
     -- Pixie's retention plugin BEFORE the operator's Apply ran (would be
@@ -69,6 +69,8 @@ data:
       TTL toDateTime(timestamp) + INTERVAL {{ .Values.clickhouse.alertRetentionDays }} DAY DELETE
       SETTINGS index_granularity = 8192, ttl_only_drop_parts = 1;
     
+    ALTER TABLE forensic_db.alerts MODIFY TTL toDateTime(timestamp) + INTERVAL {{ .Values.clickhouse.alertRetentionDays }} DAY DELETE;
+    
     -- Kubescape raw logs — columns match infer_flat.json exactly.
     -- dx writes here (vector's kubescape_enrich sink used to); the adaptive_export operator
     -- polls this table (WHERE hostname='<this-node>' AND event_time>watermark)
@@ -102,56 +104,7 @@ data:
       TTL toDateTime(fromUnixTimestamp64Nano(event_time)) + INTERVAL {{ .Values.clickhouse.alertRetentionDays }} DAY DELETE
       SETTINGS index_granularity = 8192;
     
-    -- Governance tables. ks-sync (tree/ks-sync) also creates these IF NOT EXISTS on
-    -- its first CronJob run, but the dx views (dx/shadow_profiles, dx/profile_coverage,
-    -- dx/signatures) read them DIRECTLY and fail to compile on a fresh cluster until
-    -- the table exists. Create them at deploy so the views resolve before ks-sync fires
-    -- (and so a demo-dump restore can INSERT without pre-existing schema). DDL is kept
-    -- byte-identical to ks-sync.yaml — divergence breaks its inserts.
-    CREATE TABLE IF NOT EXISTS forensic_db.kubescape_profiles (
-        event_time      UInt64,
-        hostname        String,
-        ts              DateTime,
-        namespace       String,
-        name            String,
-        kind            String,
-        managed_by      String,
-        completion      String,
-        status          String,
-        signed          Int64,
-        signer_identity String,
-        signer_issuer   String,
-        -- content, not counts: the actual allowed paths/endpoints/syscalls so the
-        -- shadow_profiles view can show what a profile permits (see tree/ks-sync).
-        execs           String,
-        opens           String,
-        egress          String,
-        ingress         String,
-        syscalls        String,
-        capabilities    String
-    ) ENGINE = MergeTree ORDER BY (event_time, namespace, name);
-    
-    CREATE TABLE IF NOT EXISTS forensic_db.kubescape_rogueartifacts (
-        event_time     UInt64,
-        hostname       String,
-        ts             DateTime,
-        namespace      String,
-        name           String,
-        container_name String,
-        workload_name  String,
-        workload_kind  String,
-        pod_name       String,
-        rogue_phase    String
-    ) ENGINE = MergeTree ORDER BY (event_time, namespace, name);
-    
-    CREATE TABLE IF NOT EXISTS forensic_db.kubescape_trust (
-        event_time    UInt64,
-        hostname      String,
-        ts            DateTime,
-        class         String,
-        signer_key    String,
-        allowed_paths String
-    ) ENGINE = MergeTree ORDER BY (event_time, class, signer_key);
+    ALTER TABLE forensic_db.kubescape_logs MODIFY TTL toDateTime(fromUnixTimestamp64Nano(event_time)) + INTERVAL {{ .Values.clickhouse.alertRetentionDays }} DAY DELETE;
 ---
 apiVersion: batch/v1
 kind: Job
