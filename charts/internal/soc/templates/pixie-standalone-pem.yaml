@@ -122,7 +122,7 @@ spec:
           privileged: true
         volumeMounts:
         - {name: sys, mountPath: /sys, readOnly: true}
-        - {name: host-root, mountPath: /host, readOnly: true}
+        - {name: host-root, mountPath: /host, readOnly: true, mountPropagation: HostToContainer}
         - {name: tmp, mountPath: /tmp}
         - {name: dx-scrubber-ca, mountPath: /dx-scrubber-ca, readOnly: true}
         {{- if or (eq .Values.clickhouse.mode "local") .Values.clickhouse.central.host }}

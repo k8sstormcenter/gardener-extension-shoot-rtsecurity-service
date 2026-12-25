@@ -401,6 +401,8 @@ dx:
   capturePolicy: "adaptive_base"
   staticExclude: ""
   staticWindowSeconds: ""
+  suspicion: "1"
+  requestEffect: "2"
   resources:
     requests:
       cpu: 50m
