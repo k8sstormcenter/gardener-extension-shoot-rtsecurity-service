@@ -32,7 +32,7 @@ images:
   adaptiveExport: "docker.io/tanzeee/adaptive-export:0.16.99-rc25@sha256:990535cdd4148ee3ce4bc00a86398e14769edd60ec9d65a49ca09e14a4b3548b"
   # Digest-pinned like the rest: this is a pre-release line, where the tag moves.
   dxDaemon: "docker.io/tanzeee/dx-daemon:0.6.0-active-rc144-rc1@sha256:4de6cd39ad83c43ee3cf6b49d3f68fe427aea1974c93e7b983f0dae66d3d49c4"
-  vizierPem: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-beta.9@sha256:802b3c38835ea7d668b53a5933003b81a8ae5b6038f1a7936ca3dcc89ebfaf35"
+  vizierPem: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-citadel-rc.1@sha256:0d2a907133bb79a254b8184de4273348725f2e8566f1797b1b4e9d62b41043b1"
 
 # Namespaces the stack occupies in the shoot. Kept as values because the shoot's
 # own policies may force different ones.
@@ -59,7 +59,7 @@ pixie:
   enabled: true
   mode: "external" # external | standalone-pem
   cloudAddr: ""
-  vizierVersion: "0.14.23-beta.9"
+  vizierVersion: "0.14.23-citadel-rc.1"
   disableAutoUpdate: true
   dataAccess: Full
   pemMemoryLimit: 1536Mi
