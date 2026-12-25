@@ -33,6 +33,7 @@ images:
   # Digest-pinned like the rest: this is a pre-release line, where the tag moves.
   dxDaemon: "docker.io/tanzeee/dx-daemon:0.6.0-bastion-rc2@sha256:aecadcc7a2bb8c044282d1f4f9b048ed8faccb8b87698b700bfe58880751277a"
   vizierPem: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-beta.12@sha256:a6c1aeebc91ca095ad90bfb51ecb1ac7501b5f787c4eba5e9fe2132b0d44c1a4"
+  standalonePem: "ghcr.io/k8sstormcenter/pem-direct:0.1.0-rc.3@sha256:d2399662f667dc319ca62336e2e38cf03ed00ab0614593b8e10d898ca1810a54"
 
 # Namespaces the stack occupies in the shoot. Kept as values because the shoot's
 # own policies may force different ones.
