@@ -49,7 +49,7 @@ func TestChartExternalModeDefaults(t *testing.T) {
 		"profiles.sbob",
 		"name: bob-auto-sbob",
 		"DNS answer outside the profiled addresses",
-		"docker.io/tanzeee/adaptive-export:0.16.99-rc20@sha256:51d27b6c58dd5024b8206eab01285799124a73902689efadc0c153a9d0da434f",
+		"docker.io/tanzeee/adaptive-export:0.16.99-rc25@sha256:990535cdd4148ee3ce4bc00a86398e14769edd60ec9d65a49ca09e14a4b3548b",
 		"docker.io/tanzeee/dx-daemon:0.6.0-active-rc144-rc1@sha256:4de6cd39ad83c43ee3cf6b49d3f68fe427aea1974c93e7b983f0dae66d3d49c4",
 		"ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-beta.6@sha256:261051cceb09334c5aca68b14d1e5d9c532ba9f85f03d05a76cb9b6a4f006d2b",
 		"version: 0.14.23-beta.9",
