@@ -11,7 +11,7 @@ clusterDomain: cluster.local
 # Images. Overridable per shoot through providerConfig.images.
 images:
   clickhouseOperator: "altinity/clickhouse-operator:0.26.0"
-  pixieOperator: "ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-beta.4@sha256:127e66196ff0306037faaff523f5d28ffcc0d23b5f03c25dab9a16df56113074"
+  pixieOperator: "ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-beta.6@sha256:261051cceb09334c5aca68b14d1e5d9c532ba9f85f03d05a76cb9b6a4f006d2b"
   # Digest-pinned upstream because :24.3 is a floating minor that repoints across
   # 24.3.x and matches no published patch tag. Keep the digest form.
   clickhouseKeeper: "clickhouse/clickhouse-keeper:24.3@sha256:163a91f5fec55376205437d9449dfe23d89ce8ef381e027b7fbbdbc872b0c2f0"
@@ -32,7 +32,7 @@ images:
   adaptiveExport: "docker.io/tanzeee/adaptive-export:0.16.99-rc20@sha256:51d27b6c58dd5024b8206eab01285799124a73902689efadc0c153a9d0da434f"
   # Digest-pinned like the rest: this is a pre-release line, where the tag moves.
   dxDaemon: "docker.io/tanzeee/dx-daemon:0.6.0-active-rc144-rc1@sha256:4de6cd39ad83c43ee3cf6b49d3f68fe427aea1974c93e7b983f0dae66d3d49c4"
-  vizierPem: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-beta.8@sha256:93ef1ff4ffded9e5d01839e019dbba0153250384b47af32565ca17febe70c5ef"
+  vizierPem: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-beta.9@sha256:802b3c38835ea7d668b53a5933003b81a8ae5b6038f1a7936ca3dcc89ebfaf35"
 
 # Namespaces the stack occupies in the shoot. Kept as values because the shoot's
 # own policies may force different ones.
@@ -59,7 +59,7 @@ pixie:
   enabled: true
   mode: "external" # external | standalone-pem
   cloudAddr: ""
-  vizierVersion: "0.14.23-beta.8"
+  vizierVersion: "0.14.23-beta.9"
   disableAutoUpdate: true
   dataAccess: Full
   pemMemoryLimit: 1536Mi

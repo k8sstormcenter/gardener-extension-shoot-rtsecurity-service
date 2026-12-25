@@ -52,8 +52,8 @@ func TestChartExternalModeDefaults(t *testing.T) {
 		"DNS answer outside the profiled addresses",
 		"docker.io/tanzeee/adaptive-export:0.16.99-rc20@sha256:51d27b6c58dd5024b8206eab01285799124a73902689efadc0c153a9d0da434f",
 		"docker.io/tanzeee/dx-daemon:0.6.0-active-rc144-rc1@sha256:4de6cd39ad83c43ee3cf6b49d3f68fe427aea1974c93e7b983f0dae66d3d49c4",
-		"ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-beta.4@sha256:127e66196ff0306037faaff523f5d28ffcc0d23b5f03c25dab9a16df56113074",
-		"version: 0.14.23-beta.8",
+		"ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-beta.6@sha256:261051cceb09334c5aca68b14d1e5d9c532ba9f85f03d05a76cb9b6a4f006d2b",
+		"version: 0.14.23-beta.9",
 		"docker.io/entlein/duckling:v0.1.0-lts290-d9622423@sha256:f9b5c11e3071e41a06b2a29e894e1fc33ab438a0385ab24ce48439fce3094833",
 		`"eventDedup": {"enabled": false}`,
 		`"fim": {"dedupConfig": {"dedupEnabled": false}}`,
@@ -101,7 +101,7 @@ func TestChartStandalonePemMode(t *testing.T) {
 	)
 	for _, want := range []string{
 		"name: vizier-pem",
-		"ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-beta.8@sha256:93ef1ff4ffded9e5d01839e019dbba0153250384b47af32565ca17febe70c5ef",
+		"ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-beta.9@sha256:802b3c38835ea7d668b53a5933003b81a8ae5b6038f1a7936ca3dcc89ebfaf35",
 		"PL_STANDALONE_PEM",
 		"DX_STANDALONE_PEM",
 		"ADAPTIVE_MUTATION_ADDR",
@@ -415,7 +415,7 @@ func applyPemPatchAndValidateProbes(patchJSON string) error {
 					Containers: []corev1.Container{
 						{
 							Name:  "pem",
-							Image: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-beta.8",
+							Image: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-beta.9",
 							ReadinessProbe: &corev1.Probe{
 								ProbeHandler: corev1.ProbeHandler{
 									HTTPGet: &corev1.HTTPGetAction{
