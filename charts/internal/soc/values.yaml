@@ -424,6 +424,9 @@ dx:
   # different file; the render fails on a "/" here rather than let that be silent.
   podPrefix: ""
 
+# EVERY SBOB IS LEARNED IN A CLEAN RUN. HOST PROFILES TOO.
+# IT IS OUR JOB TO GUARANTEE THAT EVERY SBOB WE USE IS CLEAN.
+# NO CLEAN RUN, NO SBOB.
 bobAutoSBoB:
   enabled: true
   interval: 3h
