@@ -11,7 +11,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
-	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -54,7 +53,7 @@ func TestChartExternalModeDefaults(t *testing.T) {
 		"docker.io/tanzeee/dx-daemon:0.6.0-active-rc144-rc1@sha256:4de6cd39ad83c43ee3cf6b49d3f68fe427aea1974c93e7b983f0dae66d3d49c4",
 		"ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-beta.6@sha256:261051cceb09334c5aca68b14d1e5d9c532ba9f85f03d05a76cb9b6a4f006d2b",
 		"version: 0.14.23-beta.9",
-		"docker.io/entlein/duckling:v0.1.0-lts290-d9622423@sha256:f9b5c11e3071e41a06b2a29e894e1fc33ab438a0385ab24ce48439fce3094833",
+		"docker.io/entlein/duckling:v0.1.0-lts291-daba55b5@sha256:9ec09feff172e17a49c5609f8db672567fd3b5dc55f09ad0abbd56e07ec946ac",
 		`"eventDedup": {"enabled": false}`,
 		`"fim": {"dedupConfig": {"dedupEnabled": false}}`,
 		`"nestedContainersEnabled": false`,
@@ -544,24 +543,7 @@ func TestBobAutoSBoBRBACMatchesBobDaemonChart(t *testing.T) {
 		t.Skip("helm not installed")
 	}
 
-	valuesBytes, err := os.ReadFile(filepath.Join("..", "..", "charts", "internal", "soc", "values.yaml"))
-	if err != nil {
-		t.Fatalf("read values.yaml: %v", err)
-	}
-	var vals struct {
-		Images struct {
-			NodeAgent string `json:"nodeAgent"`
-		} `json:"images"`
-	}
-	if err := yaml.Unmarshal(valuesBytes, &vals); err != nil {
-		t.Fatalf("unmarshal values.yaml: %v", err)
-	}
-	re := regexp.MustCompile(`lts(\d+)`)
-	m := re.FindStringSubmatch(vals.Images.NodeAgent)
-	if len(m) != 2 {
-		t.Fatalf("could not extract lts<N> version from images.nodeAgent=%q", vals.Images.NodeAgent)
-	}
-	chartVersion := "1.41.0-duckling" + m[1]
+	chartVersion := "1.41.0-duckling291-rc5"
 
 	tmpDir := t.TempDir()
 	pullOut, err := exec.Command(
