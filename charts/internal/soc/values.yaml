@@ -11,17 +11,17 @@ clusterDomain: cluster.local
 # Images. Overridable per shoot through providerConfig.images.
 images:
   clickhouseOperator: "altinity/clickhouse-operator:0.26.0"
-  pixieOperator: "ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-beta.4@sha256:127e66196ff0306037faaff523f5d28ffcc0d23b5f03c25dab9a16df56113074"
+  pixieOperator: "ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-beta.6@sha256:261051cceb09334c5aca68b14d1e5d9c532ba9f85f03d05a76cb9b6a4f006d2b"
   # Digest-pinned upstream because :24.3 is a floating minor that repoints across
   # 24.3.x and matches no published patch tag. Keep the digest form.
   clickhouseKeeper: "clickhouse/clickhouse-keeper:24.3@sha256:163a91f5fec55376205437d9449dfe23d89ce8ef381e027b7fbbdbc872b0c2f0"
   clickhouseServer: "clickhouse/clickhouse-server:24.8"
   kubescapeOperator: "docker.io/entlein/duckling:operator-fd64f3db"
-  kubescapeStorage: "docker.io/entlein/duckling:m3-c4521b35-lts287@sha256:6db0b48345e52055186c59a6ae7a73f96d9b5e0e13d090798462e5556c64b3e1"
+  kubescapeStorage: "docker.io/entlein/duckling:m3-bcef8eb9-lts291@sha256:359cc0a59e027cc6332778f2cbd293dac6574dde9255af88e306d108339e52b6"
   # Runs the two certgen init containers on storage.
   certgenKubectl: "docker.io/entlein/duckling:kubectl-1.36.1"
   # Digest-pinned: the tag moves during a pre-release line.
-  nodeAgent: "docker.io/entlein/duckling:v0.1.0-lts290-d9622423@sha256:f9b5c11e3071e41a06b2a29e894e1fc33ab438a0385ab24ce48439fce3094833"
+  nodeAgent: "docker.io/entlein/duckling:v0.1.0-lts291-daba55b5@sha256:9ec09feff172e17a49c5609f8db672567fd3b5dc55f09ad0abbd56e07ec946ac"
   # Needs kubectl AND a shell. Two wrong answers already: bitnami/kubectl was withdrawn
   # from docker.io and resolves to NotFound, and registry.k8s.io/kubectl is distroless, so
   # its pod dies on exec /bin/sh. This image declares /bin/sh as its own default command.
@@ -29,10 +29,10 @@ images:
   # Needs kubectl, openssl, and a shell for in-cluster TLS certificate generation
   # (alpine/k8s omits the openssl binary).
   tlsKubectl: "docker.io/billofbehavior/bob-operator:kubectl-1.36.1@sha256:e2b97dde9666986c61c56d49aae85a714b89b69392baa531438e74ec34096fb4"
-  adaptiveExport: "docker.io/tanzeee/adaptive-export:0.16.99-rc8@sha256:770899ae9357410331d9f32ee6e5202d88916c477a2fc7692411d2d306ad9907"
+  adaptiveExport: "docker.io/tanzeee/adaptive-export:0.16.99-rc25@sha256:990535cdd4148ee3ce4bc00a86398e14769edd60ec9d65a49ca09e14a4b3548b"
   # Digest-pinned like the rest: this is a pre-release line, where the tag moves.
-  dxDaemon: "docker.io/tanzeee/dx-daemon:0.6.0-active-rc132-rc1@sha256:2b6dc7866f46542a7d0730a4d1cb78bc982636c5d08190657f2d91d1d6758ea8"
-  vizierPem: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-beta.5@sha256:ec2f5b9ad71df4d76af6a260e1a28ca61cefd5d5f4fe9debb1ab7df1c0b82d6c"
+  dxDaemon: "docker.io/tanzeee/dx-daemon:0.6.0-active-rc144-rc1@sha256:4de6cd39ad83c43ee3cf6b49d3f68fe427aea1974c93e7b983f0dae66d3d49c4"
+  vizierPem: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-beta.9@sha256:802b3c38835ea7d668b53a5933003b81a8ae5b6038f1a7936ca3dcc89ebfaf35"
 
 # Namespaces the stack occupies in the shoot. Kept as values because the shoot's
 # own policies may force different ones.
@@ -59,14 +59,14 @@ pixie:
   enabled: true
   mode: "external" # external | standalone-pem
   cloudAddr: ""
-  vizierVersion: "0.14.23-beta.5"
+  vizierVersion: "0.14.23-beta.9"
   disableAutoUpdate: true
   dataAccess: Full
   pemMemoryLimit: 1536Mi
   pemMemoryRequest: 512Mi
   standalonePem:
     tableStoreLimitMB: 384
-    bpfLoopLimit: 41
+    bpfLoopLimit: 0
     enableTLSTracing: false
     startupTracepointsConfigMap: ""
   # Set by pkg/values from the Shoot name. Left empty here on purpose: an empty value in
@@ -111,7 +111,7 @@ clickhouse:
       memory: 512Mi
     limits:
       cpu: "1"
-      memory: 3Gi
+      memory: 4Gi
   keeper:
     replicas: 1
     storage: 512Mi
@@ -384,7 +384,10 @@ kubescape:
 
 adaptiveExport:
   enabled: true
-  migrateEngines: true
+  # Default false so existing shoots with extra columns are not rebuilt from schema.sql.
+  migrateEngines: false
+  # Default false so dentry writes standing capture is disabled unless opted in.
+  dentryWritesStanding: false
   resources:
     requests:
       cpu: 100m
@@ -421,6 +424,9 @@ dx:
   # different file; the render fails on a "/" here rather than let that be silent.
   podPrefix: ""
 
+# EVERY SBOB IS LEARNED IN A CLEAN RUN. HOST PROFILES TOO.
+# IT IS OUR JOB TO GUARANTEE THAT EVERY SBOB WE USE IS CLEAN.
+# NO CLEAN RUN, NO SBOB.
 bobAutoSBoB:
   enabled: true
   interval: 3h

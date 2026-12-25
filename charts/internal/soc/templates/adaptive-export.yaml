@@ -238,6 +238,8 @@ spec:
           value: "true"
         - name: DEPLOY_TRACEPOINTS
           value: "true"
+        - name: AE_DENTRY_WRITES_STANDING
+          value: {{ ternary "true" "false" .Values.adaptiveExport.dentryWritesStanding | quote }}
         - name: INSTALL_PRESET_SCRIPTS
           value: "false"
         - name: ADAPTIVE_MAX_INFLIGHT_QUERIES_GLOBAL

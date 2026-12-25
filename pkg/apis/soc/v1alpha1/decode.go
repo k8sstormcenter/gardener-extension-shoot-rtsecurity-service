@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"k8s.io/apimachinery/pkg/api/resource"
 	"sigs.k8s.io/yaml"
 )
 
@@ -26,6 +27,16 @@ func Decode(raw []byte) (*SOCConfig, error) {
 	}
 	if cfg.Mode == ModeFull && (cfg.ClickHouse == nil || cfg.ClickHouse.CentralHost == nil) {
 		return nil, fmt.Errorf("mode %s needs clickhouse.centralHost", ModeFull)
+	}
+	if cfg.ClickHouse != nil {
+		if cfg.ClickHouse.AlertRetentionDays != nil && *cfg.ClickHouse.AlertRetentionDays <= 0 {
+			return nil, fmt.Errorf("clickhouse.alertRetentionDays must be > 0, got %d", *cfg.ClickHouse.AlertRetentionDays)
+		}
+		if cfg.ClickHouse.MemoryLimit != nil {
+			if _, err := resource.ParseQuantity(*cfg.ClickHouse.MemoryLimit); err != nil {
+				return nil, fmt.Errorf("clickhouse.memoryLimit %q is not a valid quantity: %w", *cfg.ClickHouse.MemoryLimit, err)
+			}
+		}
 	}
 	if cfg.Pixie != nil && cfg.Pixie.Mode != nil {
 		switch *cfg.Pixie.Mode {
@@ -92,6 +103,16 @@ func (c *SOCConfig) Values() map[string]any {
 		if ch.RetentionHours != nil {
 			set("clickhouse", "retentionHours", *ch.RetentionHours)
 		}
+		if ch.AlertRetentionDays != nil {
+			set("clickhouse", "alertRetentionDays", *ch.AlertRetentionDays)
+		}
+		if ch.MemoryLimit != nil {
+			set("clickhouse", "resources", map[string]any{
+				"limits": map[string]any{
+					"memory": *ch.MemoryLimit,
+				},
+			})
+		}
 		if ch.Storage != nil {
 			set("clickhouse", "storage", *ch.Storage)
 		}
@@ -147,6 +168,9 @@ func (c *SOCConfig) Values() map[string]any {
 	if ae := c.AdaptiveExport; ae != nil {
 		if ae.MigrateEngines != nil {
 			set("adaptiveExport", "migrateEngines", *ae.MigrateEngines)
+		}
+		if ae.DentryWritesStanding != nil {
+			set("adaptiveExport", "dentryWritesStanding", *ae.DentryWritesStanding)
 		}
 	}
 	if c.Tolerations != nil {
