@@ -469,14 +469,21 @@ func TestVizierPemPatchAndMigrateEngines(t *testing.T) {
 	if !strings.Contains(defOut, "- name: ADAPTIVE_MIGRATE_ENGINES\n          value: \"false\"") {
 		t.Fatalf("expected default ADAPTIVE_MIGRATE_ENGINES=\"false\"")
 	}
+	if !strings.Contains(defOut, "- name: AE_DENTRY_WRITES_STANDING\n          value: \"false\"") {
+		t.Fatalf("expected default AE_DENTRY_WRITES_STANDING=\"false\"")
+	}
 	onOut := renderSOCChart(t,
 		"--set", "pixie.cloudAddr=withpixie.ai:443",
 		"--set", "pixie.clusterName=test-shoot",
 		"--set", "credentials.pixieApiKey=dummy-api-key",
 		"--set", "adaptiveExport.migrateEngines=true",
+		"--set", "adaptiveExport.dentryWritesStanding=true",
 	)
 	if !strings.Contains(onOut, "- name: ADAPTIVE_MIGRATE_ENGINES\n          value: \"true\"") {
 		t.Fatalf("expected adaptiveExport.migrateEngines=true to render ADAPTIVE_MIGRATE_ENGINES=\"true\"")
+	}
+	if !strings.Contains(onOut, "- name: AE_DENTRY_WRITES_STANDING\n          value: \"true\"") {
+		t.Fatalf("expected adaptiveExport.dentryWritesStanding=true to render AE_DENTRY_WRITES_STANDING=\"true\"")
 	}
 
 	// 2. Extract vizier-pem strategic merge patch from rendered Vizier CR and prove:

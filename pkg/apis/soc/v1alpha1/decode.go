@@ -148,6 +148,9 @@ func (c *SOCConfig) Values() map[string]any {
 		if ae.MigrateEngines != nil {
 			set("adaptiveExport", "migrateEngines", *ae.MigrateEngines)
 		}
+		if ae.DentryWritesStanding != nil {
+			set("adaptiveExport", "dentryWritesStanding", *ae.DentryWritesStanding)
+		}
 	}
 	if c.Tolerations != nil {
 		set("aedx", "tolerations", c.Tolerations)

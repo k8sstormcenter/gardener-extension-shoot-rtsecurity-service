@@ -187,4 +187,6 @@ type AdaptiveExport struct {
 	// MigrateEngines controls ADAPTIVE_MIGRATE_ENGINES (chart default false). Set true to
 	// enable rebuilding tables from schema.sql when migrating engines on a shoot.
 	MigrateEngines *bool `json:"migrateEngines,omitempty"`
+	// DentryWritesStanding controls AE_DENTRY_WRITES_STANDING (chart default false).
+	DentryWritesStanding *bool `json:"dentryWritesStanding,omitempty"`
 }

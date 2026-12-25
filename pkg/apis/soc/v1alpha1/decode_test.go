@@ -39,6 +39,7 @@ wipeState:
   learnedProfiles: true
 adaptiveExport:
   migrateEngines: false
+  dentryWritesStanding: false
 images:
   nodeAgent: example/agent:1
 `)
@@ -84,6 +85,9 @@ images:
 	}
 	if v["adaptiveExport"].(map[string]any)["migrateEngines"] != false {
 		t.Fatalf("expected adaptiveExport.migrateEngines=false: %v", v["adaptiveExport"])
+	}
+	if v["adaptiveExport"].(map[string]any)["dentryWritesStanding"] != false {
+		t.Fatalf("expected adaptiveExport.dentryWritesStanding=false: %v", v["adaptiveExport"])
 	}
 }
 
