@@ -384,7 +384,8 @@ kubescape:
 
 adaptiveExport:
   enabled: true
-  migrateEngines: true
+  # Default false so existing shoots with extra columns are not rebuilt from schema.sql.
+  migrateEngines: false
   resources:
     requests:
       cpu: 100m

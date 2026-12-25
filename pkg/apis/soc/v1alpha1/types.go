@@ -184,7 +184,7 @@ type WipeState struct {
 
 // AdaptiveExport holds per-shoot adaptive-export runtime overrides.
 type AdaptiveExport struct {
-	// MigrateEngines controls ADAPTIVE_MIGRATE_ENGINES (chart default true). Set false on
-	// existing shoots with extra columns that must not be rebuilt from schema.sql.
+	// MigrateEngines controls ADAPTIVE_MIGRATE_ENGINES (chart default false). Set true to
+	// enable rebuilding tables from schema.sql when migrating engines on a shoot.
 	MigrateEngines *bool `json:"migrateEngines,omitempty"`
 }

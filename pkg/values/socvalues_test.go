@@ -460,23 +460,23 @@ func applyPemPatchAndValidateProbes(patchJSON string) error {
 }
 
 func TestVizierPemPatchAndMigrateEngines(t *testing.T) {
-	// 1. Default ADAPTIVE_MIGRATE_ENGINES is "true", overridable per shoot to "false".
+	// 1. Default ADAPTIVE_MIGRATE_ENGINES is "false", overridable per shoot to "true".
 	defOut := renderSOCChart(t,
 		"--set", "pixie.cloudAddr=withpixie.ai:443",
 		"--set", "pixie.clusterName=test-shoot",
 		"--set", "credentials.pixieApiKey=dummy-api-key",
 	)
-	if !strings.Contains(defOut, "- name: ADAPTIVE_MIGRATE_ENGINES\n          value: \"true\"") {
-		t.Fatalf("expected default ADAPTIVE_MIGRATE_ENGINES=\"true\"")
+	if !strings.Contains(defOut, "- name: ADAPTIVE_MIGRATE_ENGINES\n          value: \"false\"") {
+		t.Fatalf("expected default ADAPTIVE_MIGRATE_ENGINES=\"false\"")
 	}
-	offOut := renderSOCChart(t,
+	onOut := renderSOCChart(t,
 		"--set", "pixie.cloudAddr=withpixie.ai:443",
 		"--set", "pixie.clusterName=test-shoot",
 		"--set", "credentials.pixieApiKey=dummy-api-key",
-		"--set", "adaptiveExport.migrateEngines=false",
+		"--set", "adaptiveExport.migrateEngines=true",
 	)
-	if !strings.Contains(offOut, "- name: ADAPTIVE_MIGRATE_ENGINES\n          value: \"false\"") {
-		t.Fatalf("expected adaptiveExport.migrateEngines=false to render ADAPTIVE_MIGRATE_ENGINES=\"false\"")
+	if !strings.Contains(onOut, "- name: ADAPTIVE_MIGRATE_ENGINES\n          value: \"true\"") {
+		t.Fatalf("expected adaptiveExport.migrateEngines=true to render ADAPTIVE_MIGRATE_ENGINES=\"true\"")
 	}
 
 	// 2. Extract vizier-pem strategic merge patch from rendered Vizier CR and prove:
