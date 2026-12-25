@@ -11,7 +11,7 @@ clusterDomain: cluster.local
 # Images. Overridable per shoot through providerConfig.images.
 images:
   clickhouseOperator: "altinity/clickhouse-operator:0.26.0"
-  pixieOperator: "ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-beta.5@sha256:f9b6aa379f68938bc1a3add7328b7f3dbccf1b69800750e6d5afe0e6ef2f5818"
+  pixieOperator: "ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-beta.4@sha256:127e66196ff0306037faaff523f5d28ffcc0d23b5f03c25dab9a16df56113074"
   # Digest-pinned upstream because :24.3 is a floating minor that repoints across
   # 24.3.x and matches no published patch tag. Keep the digest form.
   clickhouseKeeper: "clickhouse/clickhouse-keeper:24.3@sha256:163a91f5fec55376205437d9449dfe23d89ce8ef381e027b7fbbdbc872b0c2f0"
@@ -29,9 +29,9 @@ images:
   # Needs kubectl, openssl, and a shell for in-cluster TLS certificate generation
   # (alpine/k8s omits the openssl binary).
   tlsKubectl: "docker.io/billofbehavior/bob-operator:kubectl-1.36.1@sha256:e2b97dde9666986c61c56d49aae85a714b89b69392baa531438e74ec34096fb4"
-  adaptiveExport: "docker.io/tanzeee/adaptive-export:0.16.99-rc13@sha256:e7d7d6d5cde25e587aad12b1abe030fba2b89124ad407abcf370eee8b42d29b0"
+  adaptiveExport: "docker.io/tanzeee/adaptive-export:0.16.99-rc20@sha256:51d27b6c58dd5024b8206eab01285799124a73902689efadc0c153a9d0da434f"
   # Digest-pinned like the rest: this is a pre-release line, where the tag moves.
-  dxDaemon: "docker.io/tanzeee/dx-daemon:0.6.0-active-rc137-rc1@sha256:888d00d65abd4ad6b4f512f7aa5feefaeb6527f82b7c47274d8b8f846560f93d"
+  dxDaemon: "docker.io/tanzeee/dx-daemon:0.6.0-active-rc144-rc1@sha256:4de6cd39ad83c43ee3cf6b49d3f68fe427aea1974c93e7b983f0dae66d3d49c4"
   vizierPem: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-beta.8@sha256:93ef1ff4ffded9e5d01839e019dbba0153250384b47af32565ca17febe70c5ef"
 
 # Namespaces the stack occupies in the shoot. Kept as values because the shoot's
