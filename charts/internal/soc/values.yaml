@@ -32,7 +32,7 @@ images:
   adaptiveExport: "docker.io/tanzeee/adaptive-export:0.16.99-deodorant-rc2@sha256:1bebc561e62cd9791048928d97884618b5aac37821297bcc08db55ae631eceec"
   # Digest-pinned like the rest: this is a pre-release line, where the tag moves.
   dxDaemon: "docker.io/tanzeee/dx-daemon:0.6.0-deodorant-rc2@sha256:6d2cca9cc2ea2f0735159a9d2f1759a2386b34982de1c93ae1716b9ca61dcfaf"
-  vizierPem: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-deodorant-rc.1@sha256:421700e5a454b334c46e2677b035c710ab2e2450c54fc042c3a4b72b9d9b0aa9"
+  vizierPem: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-deodorant-rc.2@sha256:34ff7db76320138b6ff755d7fad47f0fd1fe6ca20bcf83635431ad731383124a"
   standalonePem: "ghcr.io/k8sstormcenter/pem-direct:0.1.0-deodorant-rc.1@sha256:83ea4443e88615e256306529c0d5783c74d96738a7cfa5d187bebe8b33d74bf0"
 
 # Namespaces the stack occupies in the shoot. Kept as values because the shoot's
@@ -60,7 +60,7 @@ pixie:
   enabled: true
   mode: "external" # external | standalone-pem
   cloudAddr: ""
-  vizierVersion: "0.14.23-deodorant-rc.1"
+  vizierVersion: "0.14.23-deodorant-rc.2"
   disableAutoUpdate: true
   dataAccess: Full
   pemMemoryLimit: 1536Mi

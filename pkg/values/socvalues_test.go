@@ -52,7 +52,7 @@ func TestChartExternalModeDefaults(t *testing.T) {
 		"docker.io/tanzeee/adaptive-export:0.16.99-deodorant-rc2@sha256:1bebc561e62cd9791048928d97884618b5aac37821297bcc08db55ae631eceec",
 		"docker.io/tanzeee/dx-daemon:0.6.0-deodorant-rc2@sha256:6d2cca9cc2ea2f0735159a9d2f1759a2386b34982de1c93ae1716b9ca61dcfaf",
 		"ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-deodorant-rc.1@sha256:fc6d8a5bf0428a5bc9f514fb3b16fe628de99e6ceba9b68aad43f01819bd105e",
-		"version: 0.14.23-deodorant-rc.1",
+		"version: 0.14.23-deodorant-rc.2",
 		"docker.io/entlein/duckling:v0.1.0-deodorant-rc2-f7427a9c-garble@sha256:b5f0650760d71b3b4bc5ce2b2a4c303a8c4858b6da07aafe343b339f4f696ced",
 		`"eventDedup": {"enabled": false}`,
 		`"fim": {"dedupConfig": {"dedupEnabled": false}}`,
@@ -441,7 +441,7 @@ func applyPemPatchAndValidateProbes(patchJSON string) error {
 					Containers: []corev1.Container{
 						{
 							Name:  "pem",
-							Image: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-deodorant-rc.1",
+							Image: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-deodorant-rc.2",
 							ReadinessProbe: &corev1.Probe{
 								ProbeHandler: corev1.ProbeHandler{
 									HTTPGet: &corev1.HTTPGetAction{
