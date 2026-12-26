@@ -64,7 +64,7 @@ spec:
       dnsPolicy: ClusterFirstWithHostNet
       containers:
       - name: pem
-        image: {{ .Values.images.vizierPem }}
+        image: {{ .Values.images.standalonePem }}
         imagePullPolicy: IfNotPresent
         {{- if .Values.pixie.standalonePem.bpfLoopLimit }}
         args:
@@ -83,6 +83,7 @@ spec:
         {{- if .Values.pixie.standalonePem.enableTLSTracing }}
         - {name: PX_STIRLING_ENABLE_TLS_TRACING, value: "1"}
         {{- end }}
+        - {name: PX_STIRLING_ENABLE_JAVA_TLS_TRACING, value: {{ ternary "true" "false" .Values.pixie.enableJavaTLSTracing | quote }}}
         {{- if or (eq .Values.clickhouse.mode "local") .Values.clickhouse.central.host }}
         - {name: PL_CLICKHOUSE_DSN, value: {{ printf "clickhouse://forensic_analyst@%s:9440/forensic_db" (include "soc.clickhouse.host" .) | quote }}}
         - {name: PL_CLICKHOUSE_TLS_CA_CERT, value: "/clickhouse-certs/ca.crt"}
