@@ -160,6 +160,7 @@ rules:
   verbs:
   - get
   - list
+  - watch
 - apiGroups:
   - rules.sbob
   resources:

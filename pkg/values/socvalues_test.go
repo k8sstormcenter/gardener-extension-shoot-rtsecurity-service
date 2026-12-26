@@ -49,11 +49,12 @@ func TestChartExternalModeDefaults(t *testing.T) {
 		"profiles.sbob",
 		"name: bob-auto-sbob",
 		"DNS answer outside the profiled addresses",
-		"docker.io/tanzeee/adaptive-export:0.16.99-echo-rc2@sha256:43b1fe53b9102158f9bfc83aff6d64f7e59ae8e4f99979bd0b25f0172db1922a",
-		"docker.io/tanzeee/dx-daemon:0.6.0-echo-rc2@sha256:9efa02dcf276bd0f1a59bd64563934d9f1826ed2d3db535d31e79a54337ed206",
-		"ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-deodorant-rc.1@sha256:fc6d8a5bf0428a5bc9f514fb3b16fe628de99e6ceba9b68aad43f01819bd105e",
-		"version: 0.14.23-echo-rc.3",
-		"docker.io/entlein/duckling:v0.1.0-echo-rc1-6df38177-garble@sha256:dbfac967b01b14ebf8b2d8a06c17ea1eddcad6a71c66e987721dcab3aee5d73e",
+		"docker.io/tanzeee/adaptive-export:0.16.99-fury-rc2@sha256:437956ef3dc4c462c372fa01b86e258ae9357949f72a0f0c5d54f45a8faf34f4",
+		"docker.io/tanzeee/dx-daemon:0.6.0-fury-rc2@sha256:ca4647f0f215693707675696c1a24b730d5a43cb029eca6641f43288d5036603",
+		"ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-fury-rc.2@sha256:a405547ff19ebef8ac3a412f59b39ad109cf4d1603e1377a3fc7b4a011ab75bd",
+		"version: 0.14.23-fury-rc.2",
+		"docker.io/entlein/duckling:v0.1.0-fury-rc1-c0b04c41-garble@sha256:a624813018c0e5766a2f86268c8dc954848427253c0b105bd93d88639bd557e2",
+		"docker.io/entlein/duckling:m3-768ccf03-lts297-garble@sha256:017039e5df271866e7489a11bad4e15e10cc810a1f25b09b6d6b61996e517d57",
 		`"eventDedup": {"enabled": false}`,
 		`"fim": {"dedupConfig": {"dedupEnabled": false}}`,
 		`"nestedContainersEnabled": false`,
@@ -127,7 +128,7 @@ func TestChartStandalonePemMode(t *testing.T) {
 	)
 	for _, want := range []string{
 		"name: vizier-pem",
-		"ghcr.io/k8sstormcenter/pem-direct:0.1.0-deodorant-rc.1@sha256:83ea4443e88615e256306529c0d5783c74d96738a7cfa5d187bebe8b33d74bf0",
+		"ghcr.io/k8sstormcenter/pem-direct:0.1.0-fury-rc.2@sha256:01f561441a763b5de0a54f204ee1254cdf191bc969abe40db213d3eecb77bfa6",
 		"PL_STANDALONE_PEM",
 		"DX_STANDALONE_PEM",
 		"ADAPTIVE_MUTATION_ADDR",
@@ -441,7 +442,7 @@ func applyPemPatchAndValidateProbes(patchJSON string) error {
 					Containers: []corev1.Container{
 						{
 							Name:  "pem",
-							Image: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-echo-rc.3",
+							Image: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-fury-rc.2",
 							ReadinessProbe: &corev1.Probe{
 								ProbeHandler: corev1.ProbeHandler{
 									HTTPGet: &corev1.HTTPGetAction{
@@ -807,5 +808,28 @@ func TestChartEchoGenericDaemonHooks(t *testing.T) {
 	)
 	if !strings.Contains(standaloneOff, `name: PX_STIRLING_WEBSOCKET_RECONSTRUCT_MESSAGES, value: "false"`) {
 		t.Errorf("standalone-pem with enableWebSocketReconstruction=false missing false env value")
+	}
+}
+
+func TestChartProfilesSbobWatchRBAC(t *testing.T) {
+	out := renderSOCChart(t,
+		"--set", "pixie.mode=standalone-pem",
+		"--set", "pixie.clusterName=test-shoot",
+	)
+	wantVerbs := []string{"get", "list", "watch"}
+	for _, roleName := range []string{"pl-adaptive-export-cluster-role", "dx-daemon-kubescape-reader"} {
+		rules := extractRBACRules(t, out, "ClusterRole", roleName)
+		found := false
+		for _, r := range rules {
+			if reflect.DeepEqual(r.APIGroups, []string{"profiles.sbob"}) {
+				found = true
+				if !reflect.DeepEqual(r.Verbs, wantVerbs) {
+					t.Errorf("ClusterRole/%s profiles.sbob verbs = %v, want %v", roleName, r.Verbs, wantVerbs)
+				}
+			}
+		}
+		if !found {
+			t.Errorf("ClusterRole/%s missing profiles.sbob rule", roleName)
+		}
 	}
 }
