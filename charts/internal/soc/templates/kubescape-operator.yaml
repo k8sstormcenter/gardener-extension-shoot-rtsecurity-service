@@ -3120,7 +3120,9 @@ metadata:
     sbob/ignore: "true"
 spec:
   backoffLimit: 6
-  ttlSecondsAfterFinished: 300
+  # No ttlSecondsAfterFinished: keep the completed Job object so Gardener's
+  # ManagedResource healthcheck does not report a missing Job after TTL GC.
+  # direct-keygen.sh is idempotent when re-run (exits 0 if both Secrets exist).
   template:
     metadata:
       labels:

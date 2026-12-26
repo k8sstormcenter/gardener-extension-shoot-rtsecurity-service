@@ -45,9 +45,7 @@ func NewControllerManagerCommand(ctx context.Context) *cobra.Command {
 		}
 		extensionCtrlOpts = &cmd.ExtensionOptions{}
 
-		reconcileOpts = &controllercmd.ReconcilerOptions{
-			IgnoreOperationAnnotation: true,
-		}
+		reconcileOpts = defaultReconcilerOptions()
 
 		heartbeatCtrlOpts = &heartbeatcmd.Options{
 			ExtensionName:        constants.GardenerExtensionServiceName,
@@ -127,7 +125,7 @@ func NewControllerManagerCommand(ctx context.Context) *cobra.Command {
 			if err := extensionCtrlOpts.Complete(); err != nil {
 				return err
 			}
-			extensionCtrlOpts.Completed().Apply(&lifecycle.DefaultAddOptions.ServiceConfig)
+			applyLifecycleOptions(extensionCtrlOpts, reconcileOpts, &lifecycle.DefaultAddOptions)
 
 			if err := lifecycle.AddToManager(ctx, mgr); err != nil {
 				return fmt.Errorf("could not add the extension controller to manager: %w", err)
@@ -152,4 +150,15 @@ func NewControllerManagerCommand(ctx context.Context) *cobra.Command {
 	aggOption.AddFlags(cmd.Flags())
 
 	return cmd
+}
+
+func defaultReconcilerOptions() *controllercmd.ReconcilerOptions {
+	return &controllercmd.ReconcilerOptions{
+		IgnoreOperationAnnotation: true,
+	}
+}
+
+func applyLifecycleOptions(extensionCtrlOpts *cmd.ExtensionOptions, reconcileOpts *controllercmd.ReconcilerOptions, opts *lifecycle.AddOptions) {
+	extensionCtrlOpts.Completed().Apply(&opts.ServiceConfig)
+	reconcileOpts.Completed().Apply(&opts.IgnoreOperationAnnotation)
 }
