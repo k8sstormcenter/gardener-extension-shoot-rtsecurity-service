@@ -50,6 +50,12 @@ wipeState:
 adaptiveExport:
   migrateEngines: false
   dentryWritesStanding: false
+dx:
+  extraEnv:
+    - name: LOG_LEVEL
+      value: debug
+    - name: CUSTOM_FLAG
+      value: "true"
 images:
   nodeAgent: example/agent:1
 `)
@@ -102,6 +108,13 @@ images:
 	}
 	if v["adaptiveExport"].(map[string]any)["dentryWritesStanding"] != false {
 		t.Fatalf("expected adaptiveExport.dentryWritesStanding=false: %v", v["adaptiveExport"])
+	}
+	dxVals, ok := v["dx"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected dx values to be set: %v", v)
+	}
+	if _, ok := dxVals["extraEnv"]; !ok {
+		t.Fatalf("expected dx.extraEnv to be set: %v", dxVals)
 	}
 }
 

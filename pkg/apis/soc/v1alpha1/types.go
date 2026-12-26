@@ -36,6 +36,7 @@ type SOCConfig struct {
 	Tolerations    []corev1.Toleration `json:"tolerations,omitempty"`
 	WipeState      *WipeState          `json:"wipeState,omitempty"`
 	AdaptiveExport *AdaptiveExport     `json:"adaptiveExport,omitempty"`
+	Dx             *Dx                 `json:"dx,omitempty"`
 	// Image overrides keyed like values.images (pixieOperator, nodeAgent, ...).
 	Images map[string]string `json:"images,omitempty"`
 }
@@ -191,4 +192,10 @@ type AdaptiveExport struct {
 	MigrateEngines *bool `json:"migrateEngines,omitempty"`
 	// DentryWritesStanding controls AE_DENTRY_WRITES_STANDING (chart default false).
 	DentryWritesStanding *bool `json:"dentryWritesStanding,omitempty"`
+}
+
+// Dx holds per-shoot dx-daemon runtime overrides.
+type Dx struct {
+	// ExtraEnv appends additional environment variables to the dx-daemon container.
+	ExtraEnv []corev1.EnvVar `json:"extraEnv,omitempty"`
 }
