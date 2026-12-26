@@ -248,6 +248,10 @@ spec:
           value: "600"
         - name: VERBOSE
           value: "false"
+        {{- with .Values.adaptiveExport.extraControlSubjects }}
+        - name: ADAPTIVE_CONTROL_ALLOWED_SUBJECTS
+          value: {{ concat (list (printf "system:serviceaccount:%s:dx-daemon" $.Values.namespaces.honey) (printf "system:serviceaccount:%s:pl-adaptive-export-service-account" $.Values.namespaces.pixie)) . | join "," | quote }}
+        {{- end }}
         image: {{ .Values.images.adaptiveExport }}
         name: adaptive-export
         ports:

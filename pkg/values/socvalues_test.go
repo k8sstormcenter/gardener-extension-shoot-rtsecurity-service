@@ -49,11 +49,11 @@ func TestChartExternalModeDefaults(t *testing.T) {
 		"profiles.sbob",
 		"name: bob-auto-sbob",
 		"DNS answer outside the profiled addresses",
-		"docker.io/tanzeee/adaptive-export:0.16.99-deodorant-rc2@sha256:1bebc561e62cd9791048928d97884618b5aac37821297bcc08db55ae631eceec",
-		"docker.io/tanzeee/dx-daemon:0.6.0-deodorant-rc2@sha256:6d2cca9cc2ea2f0735159a9d2f1759a2386b34982de1c93ae1716b9ca61dcfaf",
+		"docker.io/tanzeee/adaptive-export:0.16.99-echo-rc2@sha256:43b1fe53b9102158f9bfc83aff6d64f7e59ae8e4f99979bd0b25f0172db1922a",
+		"docker.io/tanzeee/dx-daemon:0.6.0-echo-rc2@sha256:9efa02dcf276bd0f1a59bd64563934d9f1826ed2d3db535d31e79a54337ed206",
 		"ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-deodorant-rc.1@sha256:fc6d8a5bf0428a5bc9f514fb3b16fe628de99e6ceba9b68aad43f01819bd105e",
-		"version: 0.14.23-deodorant-rc.2",
-		"docker.io/entlein/duckling:v0.1.0-deodorant-rc2-f7427a9c-garble@sha256:b5f0650760d71b3b4bc5ce2b2a4c303a8c4858b6da07aafe343b339f4f696ced",
+		"version: 0.14.23-echo-rc.3",
+		"docker.io/entlein/duckling:v0.1.0-echo-rc1-6df38177-garble@sha256:dbfac967b01b14ebf8b2d8a06c17ea1eddcad6a71c66e987721dcab3aee5d73e",
 		`"eventDedup": {"enabled": false}`,
 		`"fim": {"dedupConfig": {"dedupEnabled": false}}`,
 		`"nestedContainersEnabled": false`,
@@ -441,7 +441,7 @@ func applyPemPatchAndValidateProbes(patchJSON string) error {
 					Containers: []corev1.Container{
 						{
 							Name:  "pem",
-							Image: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-deodorant-rc.2",
+							Image: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-echo-rc.3",
 							ReadinessProbe: &corev1.Probe{
 								ProbeHandler: corev1.ProbeHandler{
 									HTTPGet: &corev1.HTTPGetAction{
@@ -740,5 +740,72 @@ func TestKubescapeRuleAlertBindingsSplit(t *testing.T) {
 	}
 	if !hasRule(boundPods, filesAccessRule) {
 		t.Fatalf("all-rules-bound-pods must include %q", filesAccessRule)
+	}
+}
+
+func TestChartEchoGenericDaemonHooks(t *testing.T) {
+	// Default (true): both Java TLS tracing and WebSocket reconstruction enabled in external (Vizier CR) mode.
+	extDefault := renderSOCChart(t,
+		"-s", "templates/pixie-vizier.yaml",
+		"--set", "pixie.cloudAddr=withpixie.ai:443",
+		"--set", "pixie.clusterName=test-shoot",
+		"--set", "credentials.pixieApiKey=dummy-api-key",
+	)
+	for _, want := range []string{
+		`\"name\":\"PX_STIRLING_ENABLE_JAVA_TLS_TRACING\",\"value\":\"true\"`,
+		`\"name\":\"PX_STIRLING_WEBSOCKET_RECONSTRUCT_MESSAGES\",\"value\":\"true\"`,
+	} {
+		if !strings.Contains(extDefault, want) {
+			t.Errorf("external default Vizier CR missing %q", want)
+		}
+	}
+
+	extOff := renderSOCChart(t,
+		"-s", "templates/pixie-vizier.yaml",
+		"--set", "pixie.cloudAddr=withpixie.ai:443",
+		"--set", "pixie.clusterName=test-shoot",
+		"--set", "credentials.pixieApiKey=dummy-api-key",
+		"--set", "pixie.enableWebSocketReconstruction=false",
+	)
+	if !strings.Contains(extOff, `\"name\":\"PX_STIRLING_WEBSOCKET_RECONSTRUCT_MESSAGES\",\"value\":\"false\"`) {
+		t.Errorf("external Vizier CR with enableWebSocketReconstruction=false missing false env value")
+	}
+
+	out := renderSOCChart(t,
+		"--set", "pixie.mode=standalone-pem",
+		"--set", "pixie.clusterName=test-shoot",
+		"--set", "adaptiveExport.extraControlSubjects={system:serviceaccount:extra:controller}",
+		"--set", "dx.extraEnv[0].name=CUSTOM_FLAG",
+		"--set", "dx.extraEnv[0].value=enabled",
+		"--set", "dx.extraVolumeMounts[0].name=custom-vol",
+		"--set", "dx.extraVolumeMounts[0].mountPath=/var/run/custom",
+		"--set", "dx.extraVolumeMounts[0].readOnly=true",
+		"--set", "dx.extraVolumes[0].name=custom-vol",
+		"--set", "dx.extraVolumes[0].emptyDir={}",
+	)
+	for _, want := range []string{
+		`name: PX_STIRLING_ENABLE_JAVA_TLS_TRACING, value: "true"`,
+		`name: PX_STIRLING_WEBSOCKET_RECONSTRUCT_MESSAGES, value: "true"`,
+		"ADAPTIVE_CONTROL_ALLOWED_SUBJECTS",
+		"system:serviceaccount:honey:dx-daemon,system:serviceaccount:pl:pl-adaptive-export-service-account,system:serviceaccount:extra:controller",
+		"name: CUSTOM_FLAG",
+		"value: enabled",
+		"mountPath: /var/run/custom",
+		"name: custom-vol",
+		"emptyDir: {}",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("echo generic hooks render missing %q", want)
+		}
+	}
+
+	standaloneOff := renderSOCChart(t,
+		"-s", "templates/pixie-standalone-pem.yaml",
+		"--set", "pixie.mode=standalone-pem",
+		"--set", "pixie.clusterName=test-shoot",
+		"--set", "pixie.enableWebSocketReconstruction=false",
+	)
+	if !strings.Contains(standaloneOff, `name: PX_STIRLING_WEBSOCKET_RECONSTRUCT_MESSAGES, value: "false"`) {
+		t.Errorf("standalone-pem with enableWebSocketReconstruction=false missing false env value")
 	}
 }
