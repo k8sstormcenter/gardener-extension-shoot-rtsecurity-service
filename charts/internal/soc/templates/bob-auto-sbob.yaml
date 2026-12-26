@@ -189,8 +189,13 @@ spec:
                   value: "true"
                 - name: HOME
                   value: "/tmp"
+                {{- $autoRes := .Values.bobAutoSBoB.resources | default (dict "requests" (dict "cpu" "50m" "memory" "128Mi") "limits" (dict "cpu" "500m" "memory" "1Gi")) }}
+                {{- if and $autoRes.limits $autoRes.limits.memory }}
+                - name: GOMEMLIMIT
+                  value: {{ include "soc.kubescape.goMemLimit80" (dict "name" "bobAutoSBoB.resources.limits.memory" "limit" $autoRes.limits.memory) | quote }}
+                {{- end }}
               resources:
-                {{- toYaml (.Values.bobAutoSBoB.resources | default (dict "requests" (dict "cpu" "50m" "memory" "128Mi") "limits" (dict "cpu" "500m" "memory" "1Gi"))) | nindent 16 }}
+                {{- toYaml $autoRes | nindent 16 }}
               securityContext:
                 allowPrivilegeEscalation: false
                 readOnlyRootFilesystem: true

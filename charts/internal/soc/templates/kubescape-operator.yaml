@@ -2832,11 +2832,10 @@ spec:
             port: 8443
             scheme: HTTPS
         env:
+          {{- if .Values.kubescape.storageMemoryLimit }}
           - name: GOMEMLIMIT
-            valueFrom:
-              resourceFieldRef:
-                resource: limits.memory
-                divisor: '1'
+            value: {{ include "soc.kubescape.goMemLimit80" (dict "name" "kubescape.storageMemoryLimit" "limit" .Values.kubescape.storageMemoryLimit) | quote }}
+          {{- end }}
           - name: KS_LOGGER_LEVEL
             value: "info"
           - name: KS_LOGGER_NAME

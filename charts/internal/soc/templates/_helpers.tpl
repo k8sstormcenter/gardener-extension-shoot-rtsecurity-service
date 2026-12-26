@@ -247,3 +247,11 @@ exists to prevent. Note the units differ by design: Kubernetes writes Mi, Go wri
 {{- printf "%dMiB" (div (mul $limMiB 8) 10) -}}
 {{- end -}}
 {{- end }}
+
+{{- define "soc.kubescape.goMemLimit80" -}}
+{{- $limMiB := include "soc.kubescape.memMiB" .limit | atoi -}}
+{{- if le $limMiB 0 -}}
+{{- fail (printf "%s is %q, which is not a whole number of Mi or Gi, so the 80%% GOMEMLIMIT target cannot be derived from it." .name .limit) -}}
+{{- end -}}
+{{- printf "%dMiB" (div (mul $limMiB 8) 10) -}}
+{{- end }}
