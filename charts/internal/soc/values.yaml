@@ -11,7 +11,7 @@ clusterDomain: cluster.local
 # Images. Overridable per shoot through providerConfig.images.
 images:
   clickhouseOperator: "altinity/clickhouse-operator:0.26.0"
-  pixieOperator: "ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-deodorant-rc.1@sha256:fc6d8a5bf0428a5bc9f514fb3b16fe628de99e6ceba9b68aad43f01819bd105e"
+  pixieOperator: "ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-fury-rc.2@sha256:a405547ff19ebef8ac3a412f59b39ad109cf4d1603e1377a3fc7b4a011ab75bd"
   # Digest-pinned upstream because :24.3 is a floating minor that repoints across
   # 24.3.x and matches no published patch tag. Keep the digest form.
   clickhouseKeeper: "clickhouse/clickhouse-keeper:24.3@sha256:163a91f5fec55376205437d9449dfe23d89ce8ef381e027b7fbbdbc872b0c2f0"
@@ -21,7 +21,7 @@ images:
   # Runs the two certgen init containers on storage.
   certgenKubectl: "docker.io/entlein/duckling:kubectl-1.36.1"
   # Digest-pinned: the tag moves during a pre-release line.
-  nodeAgent: "docker.io/entlein/duckling:v0.1.0-echo-rc1-6df38177-garble@sha256:dbfac967b01b14ebf8b2d8a06c17ea1eddcad6a71c66e987721dcab3aee5d73e"
+  nodeAgent: "docker.io/entlein/duckling:v0.1.0-fury-rc1-c0b04c41-garble@sha256:a624813018c0e5766a2f86268c8dc954848427253c0b105bd93d88639bd557e2"
   # Needs kubectl AND a shell. Two wrong answers already: bitnami/kubectl was withdrawn
   # from docker.io and resolves to NotFound, and registry.k8s.io/kubectl is distroless, so
   # its pod dies on exec /bin/sh. This image declares /bin/sh as its own default command.
@@ -29,11 +29,11 @@ images:
   # Needs kubectl, openssl, and a shell for in-cluster TLS certificate generation
   # (alpine/k8s omits the openssl binary).
   tlsKubectl: "docker.io/billofbehavior/bob-operator:kubectl-1.36.1@sha256:e2b97dde9666986c61c56d49aae85a714b89b69392baa531438e74ec34096fb4"
-  adaptiveExport: "docker.io/tanzeee/adaptive-export:0.16.99-echo-rc2@sha256:43b1fe53b9102158f9bfc83aff6d64f7e59ae8e4f99979bd0b25f0172db1922a"
+  adaptiveExport: "docker.io/tanzeee/adaptive-export:0.16.99-fury-rc2@sha256:437956ef3dc4c462c372fa01b86e258ae9357949f72a0f0c5d54f45a8faf34f4"
   # Digest-pinned like the rest: this is a pre-release line, where the tag moves.
-  dxDaemon: "docker.io/tanzeee/dx-daemon:0.6.0-echo-rc2@sha256:9efa02dcf276bd0f1a59bd64563934d9f1826ed2d3db535d31e79a54337ed206"
-  vizierPem: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-echo-rc.3@sha256:b3f5afa02286b38eee1098995789f81ceb3843fad70a427eca9a9e86d4a4eb6c"
-  standalonePem: "ghcr.io/k8sstormcenter/pem-direct:0.1.0-deodorant-rc.1@sha256:83ea4443e88615e256306529c0d5783c74d96738a7cfa5d187bebe8b33d74bf0"
+  dxDaemon: "docker.io/tanzeee/dx-daemon:0.6.0-fury-rc2@sha256:ca4647f0f215693707675696c1a24b730d5a43cb029eca6641f43288d5036603"
+  vizierPem: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-fury-rc.2@sha256:17e6c457c4bf8e5caad64f982c43c32c2bc361b616c823f37cfe029762c057ab"
+  standalonePem: "ghcr.io/k8sstormcenter/pem-direct:0.1.0-fury-rc.2@sha256:01f561441a763b5de0a54f204ee1254cdf191bc969abe40db213d3eecb77bfa6"
 
 # Namespaces the stack occupies in the shoot. Kept as values because the shoot's
 # own policies may force different ones.
@@ -60,7 +60,7 @@ pixie:
   enabled: true
   mode: "external" # external | standalone-pem
   cloudAddr: ""
-  vizierVersion: "0.14.23-echo-rc.3"
+  vizierVersion: "0.14.23-fury-rc.2"
   disableAutoUpdate: true
   dataAccess: Full
   pemMemoryLimit: 1536Mi
