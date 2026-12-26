@@ -93,6 +93,31 @@ spec:
         operator: NotIn
 {{- include "soc.kubescape.assertLearnOnly" . }}
         values: {{ include "soc.kubescape.bindingExcludeNamespaces" . }}
+  podSelector:
+    matchExpressions:
+      - key: "sbob/user-defined-profile"
+        operator: "DoesNotExist"
+  rules:
+{{- range .Values.kubescape.rules }}
+{{- if ne . "Files Access Anomalies in container" }}
+    - ruleName: {{ . | quote }}
+{{- end }}
+{{- end }}
+---
+apiVersion: rules.sbob/v1
+kind: RuntimeRuleAlertBinding
+metadata:
+  name: all-rules-bound-pods
+spec:
+  namespaceSelector:
+    matchExpressions:
+      - key: kubernetes.io/metadata.name
+        operator: NotIn
+        values: {{ include "soc.kubescape.bindingExcludeNamespaces" . }}
+  podSelector:
+    matchExpressions:
+      - key: "sbob/user-defined-profile"
+        operator: "Exists"
   rules:
 {{- range .Values.kubescape.rules }}
     - ruleName: {{ . | quote }}

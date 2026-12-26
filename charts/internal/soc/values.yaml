@@ -339,7 +339,10 @@ kubescape:
   # a new signed-off set, nobody adds it to the binding, and it ships looking live while
   # bound to nothing. The render refuses a defined rule that is in neither list, so a new
   # rule forces a choice instead of defaulting to silence.
-  unboundRules: []
+  unboundRules:
+    - "Syscalls Anomalies in container"
+    - "Disallowed ssh connection"
+    - "ld_preload hooks technique detected"
   # Rules bound to every workload; narrow the list per shoot. The render refuses a name the
   # effective rule set does not define, so this list cannot drift from the rule set again.
   # These are candidate-3's 31 names, which are exactly the names the chart's own
@@ -351,7 +354,6 @@ kubescape:
     - "Unexpected process launched"
     - "Unexpected process arguments"
     - "Files Access Anomalies in container"
-    - "Syscalls Anomalies in container"
     - "Linux Capabilities Anomalies in container"
     - "DNS Anomalies in container"
     - "DNS answer outside the profiled addresses"
@@ -365,7 +367,6 @@ kubescape:
     - "Process executed from malicious source"
     - "Drifted process executed"
     - "Process tries to load a kernel module"
-    - "Disallowed ssh connection"
     - "Process executed from mount"
     - "Fileless execution detected"
     - "Process tries to escape container"
@@ -373,7 +374,6 @@ kubescape:
     - "Crypto Mining Domain Communication"
     - "Crypto Mining Related Port Communication"
     - "Soft link created over sensitive file"
-    - "ld_preload hooks technique detected"
     - "Hard link created over sensitive file"
     - "Malicious Ptrace Usage"
     - "Unexpected io_uring Operation Detected"

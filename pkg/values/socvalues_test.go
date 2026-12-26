@@ -645,3 +645,100 @@ func TestBobAutoSBoBRBACMatchesBobDaemonChart(t *testing.T) {
 		})
 	}
 }
+
+func TestKubescapeRuleAlertBindingsSplit(t *testing.T) {
+	out := renderSOCChart(t,
+		"-s", "templates/kubescape-rules.yaml",
+		"--set", "pixie.mode=standalone-pem",
+		"--set", "pixie.clusterName=test-shoot",
+		"--set", "kubescape.enabled=true",
+	)
+
+	type matchExpr struct {
+		Key      string   `json:"key"`
+		Operator string   `json:"operator"`
+		Values   []string `json:"values"`
+	}
+	type binding struct {
+		Kind     string `json:"kind"`
+		Metadata struct {
+			Name string `json:"name"`
+		} `json:"metadata"`
+		Spec struct {
+			NamespaceSelector struct {
+				MatchExpressions []matchExpr `json:"matchExpressions"`
+			} `json:"namespaceSelector"`
+			PodSelector struct {
+				MatchExpressions []matchExpr `json:"matchExpressions"`
+			} `json:"podSelector"`
+			Rules []struct {
+				RuleName string `json:"ruleName"`
+			} `json:"rules"`
+		} `json:"spec"`
+	}
+
+	bindings := map[string]binding{}
+	for _, doc := range strings.Split(out, "\n---") {
+		var b binding
+		if err := yaml.Unmarshal([]byte(doc), &b); err != nil {
+			t.Fatalf("failed to unmarshal rendered document: %v\n%s", err, doc)
+		}
+		if b.Kind != "RuntimeRuleAlertBinding" {
+			continue
+		}
+		if _, dup := bindings[b.Metadata.Name]; dup {
+			t.Fatalf("duplicate RuntimeRuleAlertBinding %q", b.Metadata.Name)
+		}
+		bindings[b.Metadata.Name] = b
+	}
+
+	if len(bindings) != 2 {
+		t.Fatalf("expected 2 RuntimeRuleAlertBinding objects, got %d (%v)", len(bindings), bindings)
+	}
+
+	allPods, ok := bindings["all-rules-all-pods"]
+	if !ok {
+		t.Fatalf("missing RuntimeRuleAlertBinding/all-rules-all-pods")
+	}
+	boundPods, ok := bindings["all-rules-bound-pods"]
+	if !ok {
+		t.Fatalf("missing RuntimeRuleAlertBinding/all-rules-bound-pods")
+	}
+
+	wantAllPodsSel := []matchExpr{{Key: "sbob/user-defined-profile", Operator: "DoesNotExist"}}
+	if !reflect.DeepEqual(allPods.Spec.PodSelector.MatchExpressions, wantAllPodsSel) {
+		t.Fatalf("all-rules-all-pods podSelector.matchExpressions = %+v, want %+v", allPods.Spec.PodSelector.MatchExpressions, wantAllPodsSel)
+	}
+	wantBoundPodsSel := []matchExpr{{Key: "sbob/user-defined-profile", Operator: "Exists"}}
+	if !reflect.DeepEqual(boundPods.Spec.PodSelector.MatchExpressions, wantBoundPodsSel) {
+		t.Fatalf("all-rules-bound-pods podSelector.matchExpressions = %+v, want %+v", boundPods.Spec.PodSelector.MatchExpressions, wantBoundPodsSel)
+	}
+
+	if !reflect.DeepEqual(allPods.Spec.NamespaceSelector, boundPods.Spec.NamespaceSelector) {
+		t.Fatalf("namespaceSelector mismatch between bindings:\nall-rules-all-pods:   %+v\nall-rules-bound-pods: %+v",
+			allPods.Spec.NamespaceSelector, boundPods.Spec.NamespaceSelector)
+	}
+
+	const filesAccessRule = "Files Access Anomalies in container"
+	hasRule := func(b binding, name string) bool {
+		for _, r := range b.Spec.Rules {
+			if r.RuleName == name {
+				return true
+			}
+		}
+		return false
+	}
+
+	if len(allPods.Spec.Rules) != 29 {
+		t.Fatalf("all-rules-all-pods rule count = %d, want 29", len(allPods.Spec.Rules))
+	}
+	if hasRule(allPods, filesAccessRule) {
+		t.Fatalf("all-rules-all-pods must exclude %q", filesAccessRule)
+	}
+	if len(boundPods.Spec.Rules) != 30 {
+		t.Fatalf("all-rules-bound-pods rule count = %d, want 30", len(boundPods.Spec.Rules))
+	}
+	if !hasRule(boundPods, filesAccessRule) {
+		t.Fatalf("all-rules-bound-pods must include %q", filesAccessRule)
+	}
+}
