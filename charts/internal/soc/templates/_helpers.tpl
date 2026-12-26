@@ -115,15 +115,6 @@ alerts against it: the loop looks like detection and is an artefact.
       "syslogExporterURL": ""
     },
     "excludeJsonPaths":null,
-    "ruleCooldown": {
-        "ruleCooldownDuration": "0h",
-        "ruleCooldownAfterCount": 1e+09,
-        "ruleCooldownOnProfileFailure": false,
-        "ruleCooldownMaxSize": 20000
-    },
-    "alertDeduplication": {
-        "bypass": true
-    },
     "eventDedup": {"enabled": false},
     "fim": {"dedupConfig": {"dedupEnabled": false}},
     "scanFailureReporting": false,

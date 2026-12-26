@@ -49,11 +49,11 @@ func TestChartExternalModeDefaults(t *testing.T) {
 		"profiles.sbob",
 		"name: bob-auto-sbob",
 		"DNS answer outside the profiled addresses",
-		"docker.io/tanzeee/adaptive-export:0.16.99-rc30@sha256:184b20b68cf992c9e684434c62d9c9f9db6aeb9c4242b28f658e84b2236f1e00",
-		"docker.io/tanzeee/dx-daemon:0.6.0-anvil-rc2@sha256:998c782b711398aec81bc2ed40b64558045e50a6d977f9fe46cab5e20ce33eb3",
-		"ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-beta.6@sha256:261051cceb09334c5aca68b14d1e5d9c532ba9f85f03d05a76cb9b6a4f006d2b",
-		"version: 0.14.23-beta.11",
-		"docker.io/entlein/duckling:v0.1.0-lts292-dff88fb8-garble@sha256:68ab0c4495763f14b9a16a7d2eb6c909a143b7967ae189b8325c51306c1c621c",
+		"docker.io/tanzeee/adaptive-export:0.16.99-bastion-rc1@sha256:cf1d9deb84da3c2895379c6779ad4c52ca8a9c6c4b788419dd8fa58a9e8896fd",
+		"docker.io/tanzeee/dx-daemon:0.6.0-bastion-rc2@sha256:aecadcc7a2bb8c044282d1f4f9b048ed8faccb8b87698b700bfe58880751277a",
+		"ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-beta.8@sha256:073311f86762bf547f7d65b34702be7ccb9647d226f44e9b0cb860adae5715ac",
+		"version: 0.14.23-beta.12",
+		"docker.io/entlein/duckling:v0.1.0-lts293-e193a89c-garble@sha256:a78ee6f628ede5afd797e88afbab61330cfe21f35ee0225dfec0e3a2fff2b2fb",
 		`"eventDedup": {"enabled": false}`,
 		`"fim": {"dedupConfig": {"dedupEnabled": false}}`,
 		`"nestedContainersEnabled": false`,
@@ -127,7 +127,7 @@ func TestChartStandalonePemMode(t *testing.T) {
 	)
 	for _, want := range []string{
 		"name: vizier-pem",
-		"ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-beta.11@sha256:31e802c1354fb8bdbc3cea2331fe03f58986efbf77d29c84599b4a6470605ca7",
+		"ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-beta.12@sha256:a6c1aeebc91ca095ad90bfb51ecb1ac7501b5f787c4eba5e9fe2132b0d44c1a4",
 		"PL_STANDALONE_PEM",
 		"DX_STANDALONE_PEM",
 		"ADAPTIVE_MUTATION_ADDR",
@@ -441,7 +441,7 @@ func applyPemPatchAndValidateProbes(patchJSON string) error {
 					Containers: []corev1.Container{
 						{
 							Name:  "pem",
-							Image: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-beta.11",
+							Image: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-beta.12",
 							ReadinessProbe: &corev1.Probe{
 								ProbeHandler: corev1.ProbeHandler{
 									HTTPGet: &corev1.HTTPGetAction{
@@ -570,7 +570,7 @@ func TestBobAutoSBoBRBACMatchesBobDaemonChart(t *testing.T) {
 		t.Skip("helm not installed")
 	}
 
-	chartVersion := "1.41.0-duckling292-rc1"
+	chartVersion := "1.41.0-duckling293-bastion-rc1"
 
 	tmpDir := t.TempDir()
 	pullOut, err := exec.Command(
