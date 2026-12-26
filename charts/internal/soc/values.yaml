@@ -406,6 +406,7 @@ dx:
   suspicion: "1"
   requestEffect: "2"
   extraEnv: []
+  mountHostLogs: true
   extraVolumeMounts: []
   extraVolumes: []
   resources:
