@@ -17,7 +17,7 @@ images:
   clickhouseKeeper: "clickhouse/clickhouse-keeper:24.3@sha256:163a91f5fec55376205437d9449dfe23d89ce8ef381e027b7fbbdbc872b0c2f0"
   clickhouseServer: "clickhouse/clickhouse-server:24.8"
   kubescapeOperator: "docker.io/entlein/duckling:operator-fd64f3db"
-  kubescapeStorage: "docker.io/entlein/duckling:m3-67c3e000-lts293-garble@sha256:bae10983a411c4218e59a58c1306a44ff77e9a348f021f36714bbfb2f6f6796f"
+  kubescapeStorage: "docker.io/entlein/duckling:m3-768ccf03-lts297-garble@sha256:017039e5df271866e7489a11bad4e15e10cc810a1f25b09b6d6b61996e517d57"
   # Runs the two certgen init containers on storage.
   certgenKubectl: "docker.io/entlein/duckling:kubectl-1.36.1"
   # Digest-pinned: the tag moves during a pre-release line.
