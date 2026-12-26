@@ -127,7 +127,7 @@ func TestChartStandalonePemMode(t *testing.T) {
 	)
 	for _, want := range []string{
 		"name: vizier-pem",
-		"ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-citadel-rc.4@sha256:5916bb745596925296d482979bcff772f9a84c91ea5a02d4c33e486548a01c09",
+		"ghcr.io/k8sstormcenter/pem-direct:0.1.0-rc.3@sha256:d2399662f667dc319ca62336e2e38cf03ed00ab0614593b8e10d898ca1810a54",
 		"PL_STANDALONE_PEM",
 		"DX_STANDALONE_PEM",
 		"ADAPTIVE_MUTATION_ADDR",

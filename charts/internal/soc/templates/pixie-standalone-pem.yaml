@@ -64,7 +64,7 @@ spec:
       dnsPolicy: ClusterFirstWithHostNet
       containers:
       - name: pem
-        image: {{ .Values.images.vizierPem }}
+        image: {{ .Values.images.standalonePem }}
         imagePullPolicy: IfNotPresent
         {{- if .Values.pixie.standalonePem.bpfLoopLimit }}
         args:
