@@ -21,6 +21,8 @@ import (
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/apimachinery/pkg/util/strategicpatch"
 	"sigs.k8s.io/yaml"
+
+	socv1alpha1 "github.com/k8sstormcenter/gardener-extension-shoot-rtsecurity-service/pkg/apis/soc/v1alpha1"
 )
 
 func renderSOCChart(t *testing.T, setArgs ...string) string {
@@ -830,6 +832,97 @@ func TestChartProfilesSbobWatchRBAC(t *testing.T) {
 		}
 		if !found {
 			t.Errorf("ClusterRole/%s missing profiles.sbob rule", roleName)
+		}
+	}
+}
+
+func extractDaemonSetEnv(t *testing.T, manifest, name string) []corev1.EnvVar {
+	t.Helper()
+	for _, doc := range strings.Split(manifest, "\n---") {
+		var ds appsv1.DaemonSet
+		if err := yaml.Unmarshal([]byte(doc), &ds); err != nil {
+			continue
+		}
+		if ds.Kind == "DaemonSet" && ds.Name == name {
+			if len(ds.Spec.Template.Spec.Containers) == 0 {
+				t.Fatalf("DaemonSet/%s has no containers", name)
+			}
+			return ds.Spec.Template.Spec.Containers[0].Env
+		}
+	}
+	t.Fatalf("did not find DaemonSet/%s in rendered manifest", name)
+	return nil
+}
+
+func TestDxExtraEnvPassthrough(t *testing.T) {
+	if _, err := exec.LookPath("helm"); err != nil {
+		t.Skip("helm not installed")
+	}
+
+	renderFromConfig := func(raw string) ([]corev1.EnvVar, map[string]any) {
+		t.Helper()
+		cfg, err := socv1alpha1.Decode([]byte(raw))
+		if err != nil {
+			t.Fatalf("Decode failed: %v", err)
+		}
+		vals := cfg.Values()
+		valsYAML, err := yaml.Marshal(vals)
+		if err != nil {
+			t.Fatalf("marshal values: %v", err)
+		}
+		valsFile := filepath.Join(t.TempDir(), "values.yaml")
+		if err := os.WriteFile(valsFile, valsYAML, 0o600); err != nil {
+			t.Fatalf("write values: %v", err)
+		}
+		out := renderSOCChart(t,
+			"-s", "templates/dx-daemon.yaml",
+			"-f", valsFile,
+			"--set", "pixie.mode=standalone-pem",
+			"--set", "pixie.clusterName=test-shoot",
+		)
+		return extractDaemonSetEnv(t, out, "dx-daemon"), vals
+	}
+
+	baseEnv, baseVals := renderFromConfig(`
+apiVersion: rtsecurity.extensions.gardener.cloud/v1alpha1
+kind: SOCConfig
+`)
+	emptyEnv, emptyVals := renderFromConfig(`
+apiVersion: rtsecurity.extensions.gardener.cloud/v1alpha1
+kind: SOCConfig
+dx:
+  extraEnv: []
+`)
+	if _, hasDx := emptyVals["dx"]; hasDx {
+		t.Errorf("empty dx.extraEnv should not emit dx values override, got %v", emptyVals["dx"])
+	}
+	if _, hasDx := baseVals["dx"]; hasDx {
+		t.Errorf("nil dx should not emit dx values override, got %v", baseVals["dx"])
+	}
+	if !reflect.DeepEqual(emptyEnv, baseEnv) {
+		t.Errorf("empty dx.extraEnv changed dx-daemon env:\ngot:  %+v\nwant: %+v", emptyEnv, baseEnv)
+	}
+
+	customEnv, _ := renderFromConfig(`
+apiVersion: rtsecurity.extensions.gardener.cloud/v1alpha1
+kind: SOCConfig
+dx:
+  extraEnv:
+    - name: LOG_LEVEL
+      value: debug
+    - name: CUSTOM_FLAG
+      value: enabled
+`)
+	envMap := make(map[string]string, len(customEnv))
+	for _, e := range customEnv {
+		envMap[e.Name] = e.Value
+	}
+	for k, want := range map[string]string{
+		"LOG_LEVEL":   "debug",
+		"CUSTOM_FLAG": "enabled",
+	} {
+		if got, ok := envMap[k]; !ok || got != want {
+			t.Errorf("dx-daemon env[%q] = (%q, %v), want (%q, true)", k, got, ok, want)
 		}
 	}
 }

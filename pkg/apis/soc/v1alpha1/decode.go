@@ -173,6 +173,11 @@ func (c *SOCConfig) Values() map[string]any {
 			set("adaptiveExport", "dentryWritesStanding", *ae.DentryWritesStanding)
 		}
 	}
+	if dx := c.Dx; dx != nil {
+		if len(dx.ExtraEnv) > 0 {
+			set("dx", "extraEnv", dx.ExtraEnv)
+		}
+	}
 	if c.Tolerations != nil {
 		set("aedx", "tolerations", c.Tolerations)
 	}
