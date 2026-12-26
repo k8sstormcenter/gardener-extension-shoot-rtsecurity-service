@@ -90,7 +90,7 @@ alerts against it: the loop looks like detection and is an artefact.
     "networkServiceEnabled": true,
     "malwareDetectionEnabled": false,
     "hostMalwareSensorEnabled": false,
-    "hostNetworkSensorEnabled": false,
+    "hostNetworkSensorEnabled": {{ has "R1008" (.Values.kubescape.hostRules | default list) }},
     "hostSensorEnabled": true,
     "hostSensorInterval": "5m",
     "nodeProfileServiceEnabled": false,
@@ -247,3 +247,14 @@ exists to prevent. Note the units differ by design: Kubernetes writes Mi, Go wri
 {{- printf "%dMiB" (div (mul $limMiB 8) 10) -}}
 {{- end -}}
 {{- end }}
+
+{{- define "soc.kubescape.hostRuleTags" -}}
+{{- if has .id .hostRules -}}
+{{- if not .hasK8s -}}
+{{- printf "\n        - \"context:kubernetes\"" -}}
+{{- end -}}
+{{- if not .hasHost -}}
+{{- printf "\n        - \"context:host\"" -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}

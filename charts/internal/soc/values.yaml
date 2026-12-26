@@ -226,6 +226,17 @@ profiles:
 # values below rather than taken from the upstream chart's defaults.
 kubescape:
   enabled: true
+  # Host-context signature rules (evaluated on both pods and nodes).
+  # Rules listed here receive both "context:kubernetes" and "context:host" tags.
+  # When R1008 is included, hostNetworkSensorEnabled is enabled automatically.
+  hostRules:
+    - R1000
+    - R1002
+    - R1005
+    - R1006
+    - R1007
+    - R1008
+    - R1015
   # Storage class of the kubescape-storage PVC; empty = the cluster default.
   storageClassName: local-path
   # Memory ceiling for the kubescape storage apiserver. Upstream ships 1500Mi, which this

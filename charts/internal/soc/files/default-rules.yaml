@@ -1,3 +1,14 @@
+{{- $hostRules := .Values.kubescape.hostRules | default (list) }}
+{{- $knownRuleIDs := list "R0001" "R0040" "R0002" "R0003" "R0004" "R0005" "R0013" "R1032" "R0006" "R0007" "R0008" "R0009" "R0010" "R0011" "R0012" "R1000" "R1001" "R1002" "R1003" "R1004" "R1005" "R1006" "R1007" "R1008" "R1009" "R1010" "R1011" "R1012" "R1015" "R1030" "R1031" "R1016" "R2000" }}
+{{- $unknownHostRules := list }}
+{{- range $id := $hostRules }}
+{{- if not (has $id $knownRuleIDs) }}
+{{- $unknownHostRules = append $unknownHostRules $id }}
+{{- end }}
+{{- end }}
+{{- if $unknownHostRules }}
+{{- fail (printf "kubescape.hostRules contains unknown rule ID(s): %v" $unknownHostRules) }}
+{{- end }}
 apiVersion: rules.sbob/v1
 kind: Rules
 metadata:
@@ -438,7 +449,7 @@ spec:
       tags:
         - exec
         - signature
-        - malicious
+        - malicious{{- include "soc.kubescape.hostRuleTags" (dict "id" "R1000" "hostRules" $hostRules) }}
     - description: Detecting exec calls of binaries that are not included in the base image
       enabled: true
       expressions:
@@ -491,7 +502,7 @@ spec:
         - kmod
         - kernel
         - module
-        - load
+        - load{{- include "soc.kubescape.hostRuleTags" (dict "id" "R1002" "hostRules" $hostRules) }}
     - description: Detecting ssh connection to disallowed port
       enabled: false
       expressions:
@@ -568,7 +579,7 @@ spec:
       tags:
         - fileless
         - execution
-        - malicious
+        - malicious{{- include "soc.kubescape.hostRuleTags" (dict "id" "R1005" "hostRules" $hostRules) }}
     - description: >-
         Detecting Unshare System Call usage, which can be used to escape
         container.
@@ -596,7 +607,7 @@ spec:
         - escape
         - unshare
         - anomaly
-        - applicationprofile
+        - applicationprofile{{- include "soc.kubescape.hostRuleTags" (dict "id" "R1006" "hostRules" $hostRules) }}
     - description: Detecting XMR Crypto Miners by randomx algorithm usage.
       enabled: true
       expressions:
@@ -616,7 +627,7 @@ spec:
       tags:
         - crypto
         - miners
-        - malicious
+        - malicious{{- include "soc.kubescape.hostRuleTags" (dict "id" "R1007" "hostRules" $hostRules) }}
     - description: Detecting Crypto miners communication by domain
       enabled: true
       expressions:
@@ -684,7 +695,7 @@ spec:
         - crypto
         - miners
         - malicious
-        - dns
+        - dns{{- include "soc.kubescape.hostRuleTags" (dict "id" "R1008" "hostRules" $hostRules) }}
     - description: Detecting Crypto Miners by suspicious port usage.
       enabled: true
       expressions:
@@ -811,7 +822,7 @@ spec:
       supportPolicy: false
       tags:
         - process
-        - malicious
+        - malicious{{- include "soc.kubescape.hostRuleTags" (dict "id" "R1015" "hostRules" $hostRules) }}
     - description: >-
         Detects io_uring operations that were not recorded during the initial
         observation period, indicating potential unauthorized activity.
