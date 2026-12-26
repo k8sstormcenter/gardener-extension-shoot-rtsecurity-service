@@ -82,6 +82,7 @@ alerts against it: the loop looks like detection and is an artefact.
     "runtimeDetectionEnabled": true,
     "httpDetectionEnabled": true,
     "hostProfileServiceEnabled": true,
+    "hostMonitoringEnabled": {{ not (empty (.Values.kubescape.hostRules | default list)) }},
     "hostProfileUpdateDataPeriod": {{ .Values.kubescape.learn.hostProfileUpdatePeriod | quote }},
     "directAlerts": {"enabled": true, "port": 50405, "jwtPublicKeyPath": "/etc/bob-daemon-direct/public.pem", "windowBytes": 67108864},
     "dnsReportFailures": {{ .Values.kubescape.dnsReportFailures }},
