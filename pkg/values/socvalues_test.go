@@ -49,10 +49,10 @@ func TestChartExternalModeDefaults(t *testing.T) {
 		"profiles.sbob",
 		"name: bob-auto-sbob",
 		"DNS answer outside the profiled addresses",
-		"docker.io/tanzeee/adaptive-export:0.16.99-bastion-rc1@sha256:cf1d9deb84da3c2895379c6779ad4c52ca8a9c6c4b788419dd8fa58a9e8896fd",
-		"docker.io/tanzeee/dx-daemon:0.6.0-bastion-rc2@sha256:aecadcc7a2bb8c044282d1f4f9b048ed8faccb8b87698b700bfe58880751277a",
+		"docker.io/tanzeee/adaptive-export:0.16.99-citadel-rc1@sha256:76d4f1a2fe4305cb2db09e06bcfde44be91d403da7d721c07ba66805bb5b1096",
+		"docker.io/tanzeee/dx-daemon:0.6.0-citadel-rc1@sha256:51f988270ac61762f0512d17d5c7b7e3ac97f2e1f7008d837126a9a168d19841",
 		"ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-beta.8@sha256:073311f86762bf547f7d65b34702be7ccb9647d226f44e9b0cb860adae5715ac",
-		"version: 0.14.23-beta.12",
+		"version: 0.14.23-citadel-rc.4",
 		"docker.io/entlein/duckling:v0.1.0-lts293-e193a89c-garble@sha256:a78ee6f628ede5afd797e88afbab61330cfe21f35ee0225dfec0e3a2fff2b2fb",
 		`"eventDedup": {"enabled": false}`,
 		`"fim": {"dedupConfig": {"dedupEnabled": false}}`,
@@ -127,7 +127,7 @@ func TestChartStandalonePemMode(t *testing.T) {
 	)
 	for _, want := range []string{
 		"name: vizier-pem",
-		"ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-beta.12@sha256:a6c1aeebc91ca095ad90bfb51ecb1ac7501b5f787c4eba5e9fe2132b0d44c1a4",
+		"ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-citadel-rc.4@sha256:5916bb745596925296d482979bcff772f9a84c91ea5a02d4c33e486548a01c09",
 		"PL_STANDALONE_PEM",
 		"DX_STANDALONE_PEM",
 		"ADAPTIVE_MUTATION_ADDR",
@@ -441,7 +441,7 @@ func applyPemPatchAndValidateProbes(patchJSON string) error {
 					Containers: []corev1.Container{
 						{
 							Name:  "pem",
-							Image: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-beta.12",
+							Image: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-citadel-rc.4",
 							ReadinessProbe: &corev1.Probe{
 								ProbeHandler: corev1.ProbeHandler{
 									HTTPGet: &corev1.HTTPGetAction{
