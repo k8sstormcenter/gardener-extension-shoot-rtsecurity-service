@@ -65,6 +65,7 @@ pixie:
   dataAccess: Full
   pemMemoryLimit: 1536Mi
   pemMemoryRequest: 512Mi
+  enableJavaTLSTracing: true
   standalonePem:
     tableStoreLimitMB: 384
     bpfLoopLimit: 0
