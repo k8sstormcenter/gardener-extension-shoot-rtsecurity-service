@@ -390,6 +390,9 @@ runs: the same document would score correctly on one load and nothing on the nex
           value: {{ include "soc.clickhouse.httpURL" . }}
         - name: DX_ORDERS_CH
           value: {{ include "soc.clickhouse.httpURL" . }}
+        {{- with .Values.dx.extraEnv }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
         image: {{ .Values.images.dxDaemon }}
         name: dx-daemon
         ports:
@@ -430,6 +433,9 @@ degrading it. A host binding nothing in the chart dials is not worth that.
         - name: px-soc-token
           mountPath: /var/run/secrets/px-soc
           readOnly: true
+        {{- with .Values.dx.extraVolumeMounts }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
       imagePullSecrets:
       - name: dx-pull
       affinity:
@@ -468,6 +474,9 @@ degrading it. A host binding nothing in the chart dials is not worth that.
               audience: px-soc
               expirationSeconds: 600
               path: token
+      {{- with .Values.dx.extraVolumes }}
+      {{- toYaml . | nindent 6 }}
+      {{- end }}
       terminationGracePeriodSeconds: 35
       {{- with .Values.aedx.tolerations }}
       tolerations: {{- toYaml . | nindent 6 }}
