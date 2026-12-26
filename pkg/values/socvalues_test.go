@@ -49,11 +49,11 @@ func TestChartExternalModeDefaults(t *testing.T) {
 		"profiles.sbob",
 		"name: bob-auto-sbob",
 		"DNS answer outside the profiled addresses",
-		"docker.io/tanzeee/adaptive-export:0.16.99-rc25@sha256:990535cdd4148ee3ce4bc00a86398e14769edd60ec9d65a49ca09e14a4b3548b",
-		"docker.io/tanzeee/dx-daemon:0.6.0-active-rc144-rc1@sha256:4de6cd39ad83c43ee3cf6b49d3f68fe427aea1974c93e7b983f0dae66d3d49c4",
-		"ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-beta.6@sha256:261051cceb09334c5aca68b14d1e5d9c532ba9f85f03d05a76cb9b6a4f006d2b",
-		"version: 0.14.23-citadel-rc.1",
-		"docker.io/entlein/duckling:v0.1.0-lts291-daba55b5@sha256:9ec09feff172e17a49c5609f8db672567fd3b5dc55f09ad0abbd56e07ec946ac",
+		"docker.io/tanzeee/adaptive-export:0.16.99-bastion-rc1@sha256:cf1d9deb84da3c2895379c6779ad4c52ca8a9c6c4b788419dd8fa58a9e8896fd",
+		"docker.io/tanzeee/dx-daemon:0.6.0-bastion-rc2@sha256:aecadcc7a2bb8c044282d1f4f9b048ed8faccb8b87698b700bfe58880751277a",
+		"ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-beta.8@sha256:073311f86762bf547f7d65b34702be7ccb9647d226f44e9b0cb860adae5715ac",
+		"version: 0.14.23-beta.12",
+		"docker.io/entlein/duckling:v0.1.0-lts293-e193a89c-garble@sha256:a78ee6f628ede5afd797e88afbab61330cfe21f35ee0225dfec0e3a2fff2b2fb",
 		`"eventDedup": {"enabled": false}`,
 		`"fim": {"dedupConfig": {"dedupEnabled": false}}`,
 		`"nestedContainersEnabled": false`,
@@ -441,7 +441,7 @@ func applyPemPatchAndValidateProbes(patchJSON string) error {
 					Containers: []corev1.Container{
 						{
 							Name:  "pem",
-							Image: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-citadel-rc.1",
+							Image: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-beta.12",
 							ReadinessProbe: &corev1.Probe{
 								ProbeHandler: corev1.ProbeHandler{
 									HTTPGet: &corev1.HTTPGetAction{
@@ -570,7 +570,7 @@ func TestBobAutoSBoBRBACMatchesBobDaemonChart(t *testing.T) {
 		t.Skip("helm not installed")
 	}
 
-	chartVersion := "1.41.0-duckling291-rc5"
+	chartVersion := "1.41.0-duckling293-bastion-rc1"
 
 	tmpDir := t.TempDir()
 	pullOut, err := exec.Command(
@@ -643,5 +643,102 @@ func TestBobAutoSBoBRBACMatchesBobDaemonChart(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestKubescapeRuleAlertBindingsSplit(t *testing.T) {
+	out := renderSOCChart(t,
+		"-s", "templates/kubescape-rules.yaml",
+		"--set", "pixie.mode=standalone-pem",
+		"--set", "pixie.clusterName=test-shoot",
+		"--set", "kubescape.enabled=true",
+	)
+
+	type matchExpr struct {
+		Key      string   `json:"key"`
+		Operator string   `json:"operator"`
+		Values   []string `json:"values"`
+	}
+	type binding struct {
+		Kind     string `json:"kind"`
+		Metadata struct {
+			Name string `json:"name"`
+		} `json:"metadata"`
+		Spec struct {
+			NamespaceSelector struct {
+				MatchExpressions []matchExpr `json:"matchExpressions"`
+			} `json:"namespaceSelector"`
+			PodSelector struct {
+				MatchExpressions []matchExpr `json:"matchExpressions"`
+			} `json:"podSelector"`
+			Rules []struct {
+				RuleName string `json:"ruleName"`
+			} `json:"rules"`
+		} `json:"spec"`
+	}
+
+	bindings := map[string]binding{}
+	for _, doc := range strings.Split(out, "\n---") {
+		var b binding
+		if err := yaml.Unmarshal([]byte(doc), &b); err != nil {
+			t.Fatalf("failed to unmarshal rendered document: %v\n%s", err, doc)
+		}
+		if b.Kind != "RuntimeRuleAlertBinding" {
+			continue
+		}
+		if _, dup := bindings[b.Metadata.Name]; dup {
+			t.Fatalf("duplicate RuntimeRuleAlertBinding %q", b.Metadata.Name)
+		}
+		bindings[b.Metadata.Name] = b
+	}
+
+	if len(bindings) != 2 {
+		t.Fatalf("expected 2 RuntimeRuleAlertBinding objects, got %d (%v)", len(bindings), bindings)
+	}
+
+	allPods, ok := bindings["all-rules-all-pods"]
+	if !ok {
+		t.Fatalf("missing RuntimeRuleAlertBinding/all-rules-all-pods")
+	}
+	boundPods, ok := bindings["all-rules-bound-pods"]
+	if !ok {
+		t.Fatalf("missing RuntimeRuleAlertBinding/all-rules-bound-pods")
+	}
+
+	wantAllPodsSel := []matchExpr{{Key: "sbob/user-defined-profile", Operator: "DoesNotExist"}}
+	if !reflect.DeepEqual(allPods.Spec.PodSelector.MatchExpressions, wantAllPodsSel) {
+		t.Fatalf("all-rules-all-pods podSelector.matchExpressions = %+v, want %+v", allPods.Spec.PodSelector.MatchExpressions, wantAllPodsSel)
+	}
+	wantBoundPodsSel := []matchExpr{{Key: "sbob/user-defined-profile", Operator: "Exists"}}
+	if !reflect.DeepEqual(boundPods.Spec.PodSelector.MatchExpressions, wantBoundPodsSel) {
+		t.Fatalf("all-rules-bound-pods podSelector.matchExpressions = %+v, want %+v", boundPods.Spec.PodSelector.MatchExpressions, wantBoundPodsSel)
+	}
+
+	if !reflect.DeepEqual(allPods.Spec.NamespaceSelector, boundPods.Spec.NamespaceSelector) {
+		t.Fatalf("namespaceSelector mismatch between bindings:\nall-rules-all-pods:   %+v\nall-rules-bound-pods: %+v",
+			allPods.Spec.NamespaceSelector, boundPods.Spec.NamespaceSelector)
+	}
+
+	const filesAccessRule = "Files Access Anomalies in container"
+	hasRule := func(b binding, name string) bool {
+		for _, r := range b.Spec.Rules {
+			if r.RuleName == name {
+				return true
+			}
+		}
+		return false
+	}
+
+	if len(allPods.Spec.Rules) != 29 {
+		t.Fatalf("all-rules-all-pods rule count = %d, want 29", len(allPods.Spec.Rules))
+	}
+	if hasRule(allPods, filesAccessRule) {
+		t.Fatalf("all-rules-all-pods must exclude %q", filesAccessRule)
+	}
+	if len(boundPods.Spec.Rules) != 30 {
+		t.Fatalf("all-rules-bound-pods rule count = %d, want 30", len(boundPods.Spec.Rules))
+	}
+	if !hasRule(boundPods, filesAccessRule) {
+		t.Fatalf("all-rules-bound-pods must include %q", filesAccessRule)
 	}
 }
