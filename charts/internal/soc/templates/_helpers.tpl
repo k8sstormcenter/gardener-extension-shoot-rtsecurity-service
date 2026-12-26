@@ -82,7 +82,6 @@ alerts against it: the loop looks like detection and is an artefact.
     "runtimeDetectionEnabled": true,
     "httpDetectionEnabled": true,
     "hostProfileServiceEnabled": true,
-    "hostMonitoringEnabled": {{ not (empty (.Values.kubescape.hostRules | default list)) }},
     "hostProfileUpdateDataPeriod": {{ .Values.kubescape.learn.hostProfileUpdatePeriod | quote }},
     "directAlerts": {"enabled": true, "port": 50405, "jwtPublicKeyPath": "/etc/bob-daemon-direct/public.pem", "windowBytes": 67108864},
     "dnsReportFailures": {{ .Values.kubescape.dnsReportFailures }},
@@ -91,7 +90,7 @@ alerts against it: the loop looks like detection and is an artefact.
     "networkServiceEnabled": true,
     "malwareDetectionEnabled": false,
     "hostMalwareSensorEnabled": false,
-    "hostNetworkSensorEnabled": {{ has "R1008" (.Values.kubescape.hostRules | default list) }},
+    "hostNetworkSensorEnabled": false,
     "hostSensorEnabled": true,
     "hostSensorInterval": "5m",
     "nodeProfileServiceEnabled": false,
@@ -248,14 +247,3 @@ exists to prevent. Note the units differ by design: Kubernetes writes Mi, Go wri
 {{- printf "%dMiB" (div (mul $limMiB 8) 10) -}}
 {{- end -}}
 {{- end }}
-
-{{- define "soc.kubescape.hostRuleTags" -}}
-{{- if has .id .hostRules -}}
-{{- if not .hasK8s -}}
-{{- printf "\n        - \"context:kubernetes\"" -}}
-{{- end -}}
-{{- if not .hasHost -}}
-{{- printf "\n        - \"context:host\"" -}}
-{{- end -}}
-{{- end -}}
-{{- end -}}
