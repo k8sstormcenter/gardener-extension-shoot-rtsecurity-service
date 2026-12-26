@@ -17,11 +17,11 @@ images:
   clickhouseKeeper: "clickhouse/clickhouse-keeper:24.3@sha256:163a91f5fec55376205437d9449dfe23d89ce8ef381e027b7fbbdbc872b0c2f0"
   clickhouseServer: "clickhouse/clickhouse-server:24.8"
   kubescapeOperator: "docker.io/entlein/duckling:operator-fd64f3db"
-  kubescapeStorage: "docker.io/entlein/duckling:m3-bcef8eb9-lts291@sha256:359cc0a59e027cc6332778f2cbd293dac6574dde9255af88e306d108339e52b6"
+  kubescapeStorage: "docker.io/entlein/duckling:m3-d8d78e16-lts292-garble@sha256:03d759c8eae86378b7716db2fcc1f9b4344ca8778bbc4d5d6b1894b07703a174"
   # Runs the two certgen init containers on storage.
   certgenKubectl: "docker.io/entlein/duckling:kubectl-1.36.1"
   # Digest-pinned: the tag moves during a pre-release line.
-  nodeAgent: "docker.io/entlein/duckling:v0.1.0-lts291-daba55b5@sha256:9ec09feff172e17a49c5609f8db672567fd3b5dc55f09ad0abbd56e07ec946ac"
+  nodeAgent: "docker.io/entlein/duckling:v0.1.0-lts292-dff88fb8-garble@sha256:68ab0c4495763f14b9a16a7d2eb6c909a143b7967ae189b8325c51306c1c621c"
   # Needs kubectl AND a shell. Two wrong answers already: bitnami/kubectl was withdrawn
   # from docker.io and resolves to NotFound, and registry.k8s.io/kubectl is distroless, so
   # its pod dies on exec /bin/sh. This image declares /bin/sh as its own default command.
@@ -32,7 +32,7 @@ images:
   adaptiveExport: "docker.io/tanzeee/adaptive-export:0.16.99-rc25@sha256:990535cdd4148ee3ce4bc00a86398e14769edd60ec9d65a49ca09e14a4b3548b"
   # Digest-pinned like the rest: this is a pre-release line, where the tag moves.
   dxDaemon: "docker.io/tanzeee/dx-daemon:0.6.0-active-rc144-rc1@sha256:4de6cd39ad83c43ee3cf6b49d3f68fe427aea1974c93e7b983f0dae66d3d49c4"
-  vizierPem: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-beta.9@sha256:802b3c38835ea7d668b53a5933003b81a8ae5b6038f1a7936ca3dcc89ebfaf35"
+  vizierPem: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-beta.11@sha256:31e802c1354fb8bdbc3cea2331fe03f58986efbf77d29c84599b4a6470605ca7"
 
 # Namespaces the stack occupies in the shoot. Kept as values because the shoot's
 # own policies may force different ones.
@@ -59,7 +59,7 @@ pixie:
   enabled: true
   mode: "external" # external | standalone-pem
   cloudAddr: ""
-  vizierVersion: "0.14.23-beta.9"
+  vizierVersion: "0.14.23-beta.11"
   disableAutoUpdate: true
   dataAccess: Full
   pemMemoryLimit: 1536Mi
