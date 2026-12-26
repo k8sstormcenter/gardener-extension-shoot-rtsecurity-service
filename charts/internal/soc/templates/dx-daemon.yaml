@@ -382,6 +382,10 @@ runs: the same document would score correctly on one load and nothing on the nex
           value: "150"
         - name: DX_NARROW_WINDOW_AFTER_MS
           value: "150"
+        - name: DX_SUSPICION
+          value: {{ .Values.dx.suspicion | default "1" | quote }}
+        - name: DX_REQUEST_EFFECT
+          value: {{ .Values.dx.requestEffect | default "2" | quote }}
         - name: DX_EVIDENCE_GRAPH_CH
           value: {{ include "soc.clickhouse.httpURL" . }}
         - name: DX_ORDERS_CH
