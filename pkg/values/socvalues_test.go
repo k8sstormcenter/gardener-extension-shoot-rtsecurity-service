@@ -49,11 +49,11 @@ func TestChartExternalModeDefaults(t *testing.T) {
 		"profiles.sbob",
 		"name: bob-auto-sbob",
 		"DNS answer outside the profiled addresses",
-		"docker.io/tanzeee/adaptive-export:0.16.99-citadel-rc1@sha256:76d4f1a2fe4305cb2db09e06bcfde44be91d403da7d721c07ba66805bb5b1096",
-		"docker.io/tanzeee/dx-daemon:0.6.0-citadel-rc1@sha256:51f988270ac61762f0512d17d5c7b7e3ac97f2e1f7008d837126a9a168d19841",
-		"ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-beta.8@sha256:073311f86762bf547f7d65b34702be7ccb9647d226f44e9b0cb860adae5715ac",
-		"version: 0.14.23-citadel-rc.4",
-		"docker.io/entlein/duckling:v0.1.0-lts293-e193a89c-garble@sha256:a78ee6f628ede5afd797e88afbab61330cfe21f35ee0225dfec0e3a2fff2b2fb",
+		"docker.io/tanzeee/adaptive-export:0.16.99-deodorant-rc2@sha256:1bebc561e62cd9791048928d97884618b5aac37821297bcc08db55ae631eceec",
+		"docker.io/tanzeee/dx-daemon:0.6.0-deodorant-rc2@sha256:6d2cca9cc2ea2f0735159a9d2f1759a2386b34982de1c93ae1716b9ca61dcfaf",
+		"ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-deodorant-rc.1@sha256:fc6d8a5bf0428a5bc9f514fb3b16fe628de99e6ceba9b68aad43f01819bd105e",
+		"version: 0.14.23-deodorant-rc.1",
+		"docker.io/entlein/duckling:v0.1.0-deodorant-rc2-f7427a9c-garble@sha256:b5f0650760d71b3b4bc5ce2b2a4c303a8c4858b6da07aafe343b339f4f696ced",
 		`"eventDedup": {"enabled": false}`,
 		`"fim": {"dedupConfig": {"dedupEnabled": false}}`,
 		`"nestedContainersEnabled": false`,
@@ -127,7 +127,7 @@ func TestChartStandalonePemMode(t *testing.T) {
 	)
 	for _, want := range []string{
 		"name: vizier-pem",
-		"ghcr.io/k8sstormcenter/pem-direct:0.1.0-rc.3@sha256:d2399662f667dc319ca62336e2e38cf03ed00ab0614593b8e10d898ca1810a54",
+		"ghcr.io/k8sstormcenter/pem-direct:0.1.0-deodorant-rc.1@sha256:83ea4443e88615e256306529c0d5783c74d96738a7cfa5d187bebe8b33d74bf0",
 		"PL_STANDALONE_PEM",
 		"DX_STANDALONE_PEM",
 		"ADAPTIVE_MUTATION_ADDR",
@@ -441,7 +441,7 @@ func applyPemPatchAndValidateProbes(patchJSON string) error {
 					Containers: []corev1.Container{
 						{
 							Name:  "pem",
-							Image: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-citadel-rc.4",
+							Image: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-deodorant-rc.1",
 							ReadinessProbe: &corev1.Probe{
 								ProbeHandler: corev1.ProbeHandler{
 									HTTPGet: &corev1.HTTPGetAction{

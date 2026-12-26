@@ -13,9 +13,7 @@ on:
     branches: [main]
     paths-ignore: ['**/*.md', '.claude/**']
     tags:
-      - 'v*-bastion*'
-      - 'v*-citadel*'
-      - 'v*-rc*'
+      - 'v*'
   workflow_dispatch:
     inputs:
       tag:
