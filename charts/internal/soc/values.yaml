@@ -240,10 +240,8 @@ kubescape:
   # A knob rather than a literal so changing it does not need the vendored render touched
   # again; it feeds the sensor config, so changing it rolls the sensor.
   dnsReportFailures: true
-  # Suggester: the node-agent derives a candidate profile itself and writes it to the
-  # cluster as a ContainerProfile labelled kubescape.io/profile-role=suggestion. That is
-  # the input to the signoff loop, so it is on, and scope must be full: at scope network
-  # a request answers with peers only and never produces a whole candidate.
+  # Suggester: in-agent profile suggestion is disabled because standalone auto-profile
+  # generation handles candidate derivation out-of-process.
   #
   # The windows are sized for workloads that live minutes, not hours. initialDelay is how
   # long before the first chunk is written and maxSniffingTime is the window whose end
@@ -253,16 +251,16 @@ kubescape:
   # evidence itself. Per-workload override: label the pod template
   # kubescape.io/max-sniffing-time.
   suggester:
-    enabled: true
+    enabled: false
     scope: full
     mode: whole
     maxPerMinute: 60
     timeout: 60s
     delta:
-      enabled: true
+      enabled: false
       expiry: 24h
     peers:
-      enabled: true
+      enabled: false
       crossNamespace: false
   learn:
     initialDelay: 15s
