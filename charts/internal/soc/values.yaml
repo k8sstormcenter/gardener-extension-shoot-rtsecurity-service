@@ -29,9 +29,9 @@ images:
   # Needs kubectl, openssl, and a shell for in-cluster TLS certificate generation
   # (alpine/k8s omits the openssl binary).
   tlsKubectl: "docker.io/billofbehavior/bob-operator:kubectl-1.36.1@sha256:e2b97dde9666986c61c56d49aae85a714b89b69392baa531438e74ec34096fb4"
-  adaptiveExport: "docker.io/tanzeee/adaptive-export:0.16.99-rc25@sha256:990535cdd4148ee3ce4bc00a86398e14769edd60ec9d65a49ca09e14a4b3548b"
+  adaptiveExport: "docker.io/tanzeee/adaptive-export:0.16.99-rc30@sha256:184b20b68cf992c9e684434c62d9c9f9db6aeb9c4242b28f658e84b2236f1e00"
   # Digest-pinned like the rest: this is a pre-release line, where the tag moves.
-  dxDaemon: "docker.io/tanzeee/dx-daemon:0.6.0-active-rc144-rc1@sha256:4de6cd39ad83c43ee3cf6b49d3f68fe427aea1974c93e7b983f0dae66d3d49c4"
+  dxDaemon: "docker.io/tanzeee/dx-daemon:0.6.0-anvil-rc2@sha256:998c782b711398aec81bc2ed40b64558045e50a6d977f9fe46cab5e20ce33eb3"
   vizierPem: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-beta.11@sha256:31e802c1354fb8bdbc3cea2331fe03f58986efbf77d29c84599b4a6470605ca7"
 
 # Namespaces the stack occupies in the shoot. Kept as values because the shoot's
