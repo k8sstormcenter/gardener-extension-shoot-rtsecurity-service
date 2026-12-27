@@ -438,6 +438,9 @@ degrading it. A host binding nothing in the chart dials is not worth that.
           initialDelaySeconds: 3
           periodSeconds: 10
         resources: {{- toYaml .Values.dx.resources | nindent 10 }}
+        securityContext:
+          seLinuxOptions:
+            type: spc_t
         volumeMounts:
         - name: proof-suite
           mountPath: /etc/dx/proof
@@ -459,6 +462,9 @@ degrading it. A host binding nothing in the chart dials is not worth that.
           mountPath: /host/var/log
           readOnly: true
         {{- end }}
+        - name: host-sys-fs
+          mountPath: /host/sys/fs
+          readOnly: true
         {{- with .Values.dx.extraVolumeMounts }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -504,6 +510,10 @@ degrading it. A host binding nothing in the chart dials is not worth that.
       - name: host-var-log
         hostPath: {path: /var/log}
       {{- end }}
+      - name: host-sys-fs
+        hostPath:
+          path: /sys/fs
+          type: Directory
       {{- with .Values.dx.extraVolumes }}
       {{- toYaml . | nindent 6 }}
       {{- end }}

@@ -120,6 +120,7 @@ func TestChartExternalModeDefaults(t *testing.T) {
 			t.Errorf("clickhouse-schema.yaml missing %q", want)
 		}
 	}
+	foundDxDaemon := false
 	for _, doc := range strings.Split(out, "---") {
 		if strings.Contains(doc, "kind: DaemonSet") && strings.Contains(doc, "name: dx-daemon") && strings.Contains(doc, "operator: Exists") {
 			t.Errorf("dx-daemon DaemonSet should not include hardcoded operator: Exists toleration by default")
@@ -127,6 +128,40 @@ func TestChartExternalModeDefaults(t *testing.T) {
 		if strings.Contains(doc, "kind: DaemonSet") && strings.Contains(doc, "name: adaptive-export") && strings.Contains(doc, "operator: Exists") {
 			t.Errorf("adaptive-export DaemonSet should not include hardcoded operator: Exists toleration by default")
 		}
+		var ds appsv1.DaemonSet
+		if err := yaml.Unmarshal([]byte(doc), &ds); err == nil && ds.Kind == "DaemonSet" && ds.Name == "dx-daemon" {
+			foundDxDaemon = true
+			if len(ds.Spec.Template.Spec.Containers) != 1 {
+				t.Fatalf("expected 1 container in dx-daemon DaemonSet, got %d", len(ds.Spec.Template.Spec.Containers))
+			}
+			c := ds.Spec.Template.Spec.Containers[0]
+			if c.SecurityContext == nil || c.SecurityContext.SELinuxOptions == nil || c.SecurityContext.SELinuxOptions.Type != "spc_t" {
+				t.Errorf("dx-daemon container securityContext.seLinuxOptions.type = %+v, want spc_t", c.SecurityContext)
+			}
+			foundMount := false
+			for _, vm := range c.VolumeMounts {
+				if vm.Name == "host-sys-fs" && vm.MountPath == "/host/sys/fs" && vm.ReadOnly {
+					foundMount = true
+					break
+				}
+			}
+			if !foundMount {
+				t.Errorf("dx-daemon container missing readOnly host-sys-fs mount at /host/sys/fs")
+			}
+			foundVol := false
+			for _, v := range ds.Spec.Template.Spec.Volumes {
+				if v.Name == "host-sys-fs" && v.HostPath != nil && v.HostPath.Path == "/sys/fs" && v.HostPath.Type != nil && *v.HostPath.Type == corev1.HostPathDirectory {
+					foundVol = true
+					break
+				}
+			}
+			if !foundVol {
+				t.Errorf("dx-daemon pod missing host-sys-fs hostPath volume (/sys/fs, Directory)")
+			}
+		}
+	}
+	if !foundDxDaemon {
+		t.Errorf("did not find dx-daemon DaemonSet in external render")
 	}
 }
 
