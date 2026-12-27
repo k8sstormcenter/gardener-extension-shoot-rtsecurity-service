@@ -21,7 +21,7 @@ images:
   # Runs the two certgen init containers on storage.
   certgenKubectl: "docker.io/entlein/duckling:kubectl-1.36.1"
   # Digest-pinned: the tag moves during a pre-release line.
-  nodeAgent: "docker.io/entlein/duckling:v0.1.0-heroic-rc1-d5395d96-garble@sha256:a9422a0287a69e169c4ec15388ff887daf7cbf1d0a41058912ed0407c14dc15e"
+  nodeAgent: "docker.io/entlein/duckling:v0.1.0-heroic-rc2-c0c067e1-garble@sha256:a33a7d4da8fef42b7e312bad7f468605813c53094971edf6cda0211465768f0c"
   # Needs kubectl AND a shell. Two wrong answers already: bitnami/kubectl was withdrawn
   # from docker.io and resolves to NotFound, and registry.k8s.io/kubectl is distroless, so
   # its pod dies on exec /bin/sh. This image declares /bin/sh as its own default command.

@@ -55,7 +55,7 @@ func TestChartExternalModeDefaults(t *testing.T) {
 		"docker.io/tanzeee/dx-daemon:0.6.0-heroic-rc4@sha256:b420bbfea33d363b3ec2240639ee26f2362b40f4f07e42e4c86829b6b898714a",
 		"ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-heroic-rc.1@sha256:aafe250a20c6ef4a2f3c8af84af44c38b0965fb867966926bdf4ecc33fc4bbaa",
 		"version: 0.14.23-heroic-rc.1",
-		"docker.io/entlein/duckling:v0.1.0-heroic-rc1-d5395d96-garble@sha256:a9422a0287a69e169c4ec15388ff887daf7cbf1d0a41058912ed0407c14dc15e",
+		"docker.io/entlein/duckling:v0.1.0-heroic-rc2-c0c067e1-garble@sha256:a33a7d4da8fef42b7e312bad7f468605813c53094971edf6cda0211465768f0c",
 		"docker.io/entlein/duckling:m3-768ccf03-lts297-garble@sha256:017039e5df271866e7489a11bad4e15e10cc810a1f25b09b6d6b61996e517d57",
 		`"eventDedup": {"enabled": false}`,
 		`"fim": {"dedupConfig": {"dedupEnabled": false}}`,
