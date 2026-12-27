@@ -51,13 +51,25 @@ func TestChartExternalModeDefaults(t *testing.T) {
 		"profiles.sbob",
 		"name: bob-auto-sbob",
 		"DNS answer outside the profiled addresses",
-		"docker.io/tanzeee/adaptive-export:0.16.99-heroic-rc2@sha256:2542961cd01a7d8719d83c1ed17a70b7a28d1447647f027f02d918392da43545",
-		"docker.io/tanzeee/dx-daemon:0.6.0-heroic-rc4@sha256:b420bbfea33d363b3ec2240639ee26f2362b40f4f07e42e4c86829b6b898714a",
-		"ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-heroic-rc.1@sha256:aafe250a20c6ef4a2f3c8af84af44c38b0965fb867966926bdf4ecc33fc4bbaa",
-		"version: 0.14.23-heroic-rc.1",
-		"docker.io/entlein/duckling:v0.1.0-heroic-rc2-c0c067e1-garble@sha256:a33a7d4da8fef42b7e312bad7f468605813c53094971edf6cda0211465768f0c",
+		"docker.io/tanzeee/adaptive-export:0.16.99-intelligence-rc1@sha256:99cd7a12a5f4f9a3bd3e1db318d0d0d4f21d880e2fecea9b7e5611686a4747fa",
+		"docker.io/tanzeee/dx-daemon:0.6.0-intelligence-rc3@sha256:a655ed14ea98da7d3cfe98c9cc62e2795f92a7e17f53120bd128bf9010d02a40",
+		"ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-intelligence-rc.1@sha256:66da6932a1f889a5d0d000805d95e23e3035349bd62026d6b98e926736c020f1",
+		"selinuxprofiles",
+		"rawselinuxprofiles",
+		"PL_MDS_MAX_DEAD_PIDS",
+		"16384",
+		"PL_MDS_DEAD_PID_RETENTION_TIME_S",
+		"900",
+		"PX_TOTAL_CONN_TRACKER_MEM_USAGE",
+		"134217728",
+		"version: 0.14.23-intelligence-rc.2",
+		"docker.io/entlein/duckling:v0.1.0-intelligence-rc1-57634cc3-garble@sha256:90ee16c9d33b2fc0dfdc948474514da7fd005c76ed8142a71963cb9273411624",
+		"docker.io/entlein/duckling:operator-aa09a81d@sha256:f12a80c0030bc5fb22acd99de4bdd3ef0a1ade02e294660600558b769a71bc56",
 		"docker.io/entlein/duckling:m3-768ccf03-lts297-garble@sha256:017039e5df271866e7489a11bad4e15e10cc810a1f25b09b6d6b61996e517d57",
 		`"eventDedup": {"enabled": true, "slotsExponent": 18}`,
+		`"spoController": {`,
+		"name: apparmorattachments.sbob.k8sstormcenter.io",
+		"name: POD_NAMESPACE",
 		`"fim": {"dedupConfig": {"dedupEnabled": false}}`,
 		`"nestedContainersEnabled": false`,
 		`"nestedContainerRules": ["R0010", "R1002", "R1004", "R1005", "R1006", "R1015", "R1032"]`,
@@ -112,6 +124,7 @@ func TestChartExternalModeDefaults(t *testing.T) {
 			t.Errorf("clickhouse-schema.yaml missing %q", want)
 		}
 	}
+	foundDxDaemon := false
 	for _, doc := range strings.Split(out, "---") {
 		if strings.Contains(doc, "kind: DaemonSet") && strings.Contains(doc, "name: dx-daemon") && strings.Contains(doc, "operator: Exists") {
 			t.Errorf("dx-daemon DaemonSet should not include hardcoded operator: Exists toleration by default")
@@ -119,6 +132,40 @@ func TestChartExternalModeDefaults(t *testing.T) {
 		if strings.Contains(doc, "kind: DaemonSet") && strings.Contains(doc, "name: adaptive-export") && strings.Contains(doc, "operator: Exists") {
 			t.Errorf("adaptive-export DaemonSet should not include hardcoded operator: Exists toleration by default")
 		}
+		var ds appsv1.DaemonSet
+		if err := yaml.Unmarshal([]byte(doc), &ds); err == nil && ds.Kind == "DaemonSet" && ds.Name == "dx-daemon" {
+			foundDxDaemon = true
+			if len(ds.Spec.Template.Spec.Containers) != 1 {
+				t.Fatalf("expected 1 container in dx-daemon DaemonSet, got %d", len(ds.Spec.Template.Spec.Containers))
+			}
+			c := ds.Spec.Template.Spec.Containers[0]
+			if c.SecurityContext == nil || c.SecurityContext.SELinuxOptions == nil || c.SecurityContext.SELinuxOptions.Type != "spc_t" {
+				t.Errorf("dx-daemon container securityContext.seLinuxOptions.type = %+v, want spc_t", c.SecurityContext)
+			}
+			foundMount := false
+			for _, vm := range c.VolumeMounts {
+				if vm.Name == "host-sys-fs" && vm.MountPath == "/host/sys/fs" && vm.ReadOnly {
+					foundMount = true
+					break
+				}
+			}
+			if !foundMount {
+				t.Errorf("dx-daemon container missing readOnly host-sys-fs mount at /host/sys/fs")
+			}
+			foundVol := false
+			for _, v := range ds.Spec.Template.Spec.Volumes {
+				if v.Name == "host-sys-fs" && v.HostPath != nil && v.HostPath.Path == "/sys/fs" && v.HostPath.Type != nil && *v.HostPath.Type == corev1.HostPathDirectory {
+					foundVol = true
+					break
+				}
+			}
+			if !foundVol {
+				t.Errorf("dx-daemon pod missing host-sys-fs hostPath volume (/sys/fs, Directory)")
+			}
+		}
+	}
+	if !foundDxDaemon {
+		t.Errorf("did not find dx-daemon DaemonSet in external render")
 	}
 }
 
@@ -130,7 +177,7 @@ func TestChartStandalonePemMode(t *testing.T) {
 	)
 	for _, want := range []string{
 		"name: vizier-pem",
-		"ghcr.io/k8sstormcenter/pem-direct:0.1.0-heroic-rc.1@sha256:175465c5fdb125c753ae59c9988378a84d8bd8c68a68ed703e06b8c4f45c8af3",
+		"ghcr.io/k8sstormcenter/pem-direct:0.1.0-intelligence-rc.2@sha256:e8e36119b847bac85df6e6af19d068bc1f7919d4de8fda54d4e53c419a9ee0d3",
 		"PL_STANDALONE_PEM",
 		"DX_STANDALONE_PEM",
 		"ADAPTIVE_MUTATION_ADDR",
@@ -444,7 +491,7 @@ func applyPemPatchAndValidateProbes(patchJSON string) error {
 					Containers: []corev1.Container{
 						{
 							Name:  "pem",
-							Image: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-heroic-rc.1",
+							Image: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-intelligence-rc.2",
 							ReadinessProbe: &corev1.Probe{
 								ProbeHandler: corev1.ProbeHandler{
 									HTTPGet: &corev1.HTTPGetAction{

@@ -735,6 +735,12 @@ data:
         "goMemLimitPercentage": 0.8,
         "seLinuxType": "spc_t",
         "bottlerocketAutoDetect": true
+      },
+      "spoController": {
+        "enabled": {{ .Values.kubescape.spoController.enabled }},
+        "reconcileInterval": {{ .Values.kubescape.spoController.reconcileInterval | default "15s" | quote }},
+        "gcGracePeriod": {{ .Values.kubescape.spoController.gcGracePeriod | default "10m" | quote }},
+        "spoVersion": {{ .Values.kubescape.spoController.spoVersion | default "" | quote }}
       }
     }
 ---
@@ -1387,6 +1393,106 @@ spec:
       type: date
       jsonPath: .metadata.creationTimestamp
 ---
+{{- if .Values.kubescape.spoController.enabled }}
+# Source: bob-daemon/templates/operator/apparmor-attachment-crd.yaml
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: apparmorattachments.sbob.k8sstormcenter.io
+  labels:
+    helm.sh/chart: bob-daemon-1.41.0-duckling300-intelligence-rc1
+    app.kubernetes.io/name: bob-daemon
+    app.kubernetes.io/instance: bob-daemon
+    app.kubernetes.io/component: bob-operator
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: bob
+    app: bob-operator
+    tier: bob-control-plane
+    sbob/ignore: "true"
+spec:
+  group: sbob.k8sstormcenter.io
+  scope: Namespaced
+  names:
+    plural: apparmorattachments
+    singular: apparmorattachment
+    kind: AppArmorAttachment
+    listKind: AppArmorAttachmentList
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Mode
+          type: string
+          jsonPath: .spec.mode
+        - name: Profile
+          type: string
+          jsonPath: .spec.localhostProfile
+        - name: Phase
+          type: string
+          jsonPath: .status.phase
+      schema:
+        openAPIV3Schema:
+          type: object
+          required:
+            - spec
+          properties:
+            spec:
+              type: object
+              required:
+                - workloadRef
+                - container
+                - mode
+                - localhostProfile
+              properties:
+                workloadRef:
+                  type: object
+                  required:
+                    - kind
+                    - name
+                  properties:
+                    kind:
+                      type: string
+                      enum:
+                        - Deployment
+                        - StatefulSet
+                        - DaemonSet
+                    name:
+                      type: string
+                      minLength: 1
+                container:
+                  type: string
+                  minLength: 1
+                mode:
+                  type: string
+                  enum:
+                    - Complain
+                    - Enforce
+                localhostProfile:
+                  type: string
+                  minLength: 1
+                expectedSpecChecksum:
+                  type: string
+            status:
+              type: object
+              properties:
+                observedGeneration:
+                  type: integer
+                  format: int64
+                phase:
+                  type: string
+                appliedMode:
+                  type: string
+                appliedProfile:
+                  type: string
+                message:
+                  type: string
+                lastTransitionTime:
+                  type: string
+---
+{{- end }}
 # Source: bob-daemon/templates/storage/seccompprofile-crd.yaml
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
@@ -1843,6 +1949,32 @@ rules:
   - apiGroups: ["kubescape.io"]
     resources: ["operatorcommands/status"]
     verbs: ["get", "watch", "list", "update", "patch"]
+  - apiGroups: ["authentication.k8s.io"]
+    resources: ["tokenreviews"]
+    verbs: ["create"]
+  - apiGroups: ["authorization.k8s.io"]
+    resources: ["subjectaccessreviews", "selfsubjectaccessreviews"]
+    verbs: ["create"]
+  {{- if .Values.kubescape.spoController.enabled }}
+  - apiGroups: ["security-profiles-operator.x-k8s.io"]
+    resources: ["apparmorprofiles", "selinuxprofiles", "rawselinuxprofiles"]
+    verbs: ["get", "list", "watch", "create", "delete"]
+  - apiGroups: ["security-profiles-operator.x-k8s.io"]
+    resources: ["securityprofilenodestatuses"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["sbob.k8sstormcenter.io"]
+    resources: ["apparmorattachments"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["sbob.k8sstormcenter.io"]
+    resources: ["apparmorattachments/status"]
+    verbs: ["update", "patch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "daemonsets"]
+    verbs: ["patch"]
+  - apiGroups: ["apps"]
+    resources: ["controllerrevisions"]
+    verbs: ["get", "list"]
+  {{- end }}
 ---
 # Source: bob-daemon/templates/storage/certgen/clusterrole.yaml
 kind: ClusterRole
@@ -2633,6 +2765,10 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: spec.nodeName
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
             - name: HELM_RELEASE
               value: bob-daemon
             - name: GOMEMLIMIT
