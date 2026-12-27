@@ -31,8 +31,8 @@ images:
   tlsKubectl: "docker.io/billofbehavior/bob-operator:kubectl-1.36.1@sha256:e2b97dde9666986c61c56d49aae85a714b89b69392baa531438e74ec34096fb4"
   adaptiveExport: "docker.io/tanzeee/adaptive-export:0.16.99-heroic-rc2@sha256:2542961cd01a7d8719d83c1ed17a70b7a28d1447647f027f02d918392da43545"
   # Digest-pinned like the rest: this is a pre-release line, where the tag moves.
-  dxDaemon: "docker.io/tanzeee/dx-daemon:0.6.0-heroic-rc4@sha256:b420bbfea33d363b3ec2240639ee26f2362b40f4f07e42e4c86829b6b898714a"
-  vizierPem: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-heroic-rc.1@sha256:5f87ffe6225595bcc82e93b92b393c21203859700a11ddae920362b90723992d"
+  dxDaemon: "docker.io/tanzeee/dx-daemon:0.6.0-intelligence-rc1@sha256:e32d47655ba7d3fb2f4393809c1314b3444daa087b98fda828ab0832c793743b"
+  vizierPem: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-intelligence-rc.1@sha256:c0f0d3ce8e528c53afbccf1a28b33d5ad926525463cddbe15fd1740e4564d41b"
   standalonePem: "ghcr.io/k8sstormcenter/pem-direct:0.1.0-intelligence-rc.1@sha256:4ab4d42690768e69d8e32ed7aa57b6fdd09eef35d257ec16ce776e3aac6861f6"
 
 # Namespaces the stack occupies in the shoot. Kept as values because the shoot's
@@ -60,7 +60,7 @@ pixie:
   enabled: true
   mode: "external" # external | standalone-pem
   cloudAddr: ""
-  vizierVersion: "0.14.23-heroic-rc.1"
+  vizierVersion: "0.14.23-intelligence-rc.1"
   disableAutoUpdate: true
   dataAccess: Full
   pemMemoryLimit: 1536Mi
