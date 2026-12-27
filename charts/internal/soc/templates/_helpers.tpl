@@ -115,7 +115,7 @@ alerts against it: the loop looks like detection and is an artefact.
       "syslogExporterURL": ""
     },
     "excludeJsonPaths":null,
-    "eventDedup": {"enabled": false},
+    "eventDedup": {"enabled": true, "slotsExponent": 18},
     "fim": {"dedupConfig": {"dedupEnabled": false}},
     "scanFailureReporting": false,
     "suggester": {

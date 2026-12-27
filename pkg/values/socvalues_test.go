@@ -57,7 +57,7 @@ func TestChartExternalModeDefaults(t *testing.T) {
 		"version: 0.14.23-heroic-rc.1",
 		"docker.io/entlein/duckling:v0.1.0-heroic-rc2-c0c067e1-garble@sha256:a33a7d4da8fef42b7e312bad7f468605813c53094971edf6cda0211465768f0c",
 		"docker.io/entlein/duckling:m3-768ccf03-lts297-garble@sha256:017039e5df271866e7489a11bad4e15e10cc810a1f25b09b6d6b61996e517d57",
-		`"eventDedup": {"enabled": false}`,
+		`"eventDedup": {"enabled": true, "slotsExponent": 18}`,
 		`"fim": {"dedupConfig": {"dedupEnabled": false}}`,
 		`"nestedContainersEnabled": false`,
 		`"nestedContainerRules": ["R0010", "R1002", "R1004", "R1005", "R1006", "R1015", "R1032"]`,
