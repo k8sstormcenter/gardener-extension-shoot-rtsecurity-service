@@ -1475,6 +1475,8 @@ spec:
                   minLength: 1
                 expectedSpecChecksum:
                   type: string
+                expectedImageDigest:
+                  type: string
             status:
               type: object
               properties:
@@ -1486,6 +1488,10 @@ spec:
                 appliedMode:
                   type: string
                 appliedProfile:
+                  type: string
+                verifiedImageDigest:
+                  type: string
+                verifiedSpecChecksum:
                   type: string
                 message:
                   type: string
