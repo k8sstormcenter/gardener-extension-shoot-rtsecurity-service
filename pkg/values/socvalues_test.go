@@ -51,13 +51,13 @@ func TestChartExternalModeDefaults(t *testing.T) {
 		"profiles.sbob",
 		"name: bob-auto-sbob",
 		"DNS answer outside the profiled addresses",
-		"docker.io/tanzeee/adaptive-export:0.16.99-gregorian-rc1@sha256:3643ce2e4cacd5ce50ac6117d070f6134810becea30ec2b2526bb8f0256d391f",
-		"docker.io/tanzeee/dx-daemon:0.6.0-gregorian-rc1@sha256:61023cea0eca93b265b3cf019449074974751f430897c65bf24f8acd92bc1a1d",
-		"ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-gregorian-rc.1@sha256:575f127a06640dff84317be40cfcfa0eaf5b2a0c9bd084acdb628737334a24d",
-		"version: 0.14.23-gregorian-rc.1",
-		"docker.io/entlein/duckling:v0.1.0-gregorian-rc1-99d1dae6-garble@sha256:24297e626ed73cc1a543342b25cbeeda8d61ed1c2f4fc020276725197264b1c1",
+		"docker.io/tanzeee/adaptive-export:0.16.99-heroic-rc2@sha256:2542961cd01a7d8719d83c1ed17a70b7a28d1447647f027f02d918392da43545",
+		"docker.io/tanzeee/dx-daemon:0.6.0-heroic-rc4@sha256:b420bbfea33d363b3ec2240639ee26f2362b40f4f07e42e4c86829b6b898714a",
+		"ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-heroic-rc.1@sha256:aafe250a20c6ef4a2f3c8af84af44c38b0965fb867966926bdf4ecc33fc4bbaa",
+		"version: 0.14.23-heroic-rc.1",
+		"docker.io/entlein/duckling:v0.1.0-heroic-rc2-c0c067e1-garble@sha256:a33a7d4da8fef42b7e312bad7f468605813c53094971edf6cda0211465768f0c",
 		"docker.io/entlein/duckling:m3-768ccf03-lts297-garble@sha256:017039e5df271866e7489a11bad4e15e10cc810a1f25b09b6d6b61996e517d57",
-		`"eventDedup": {"enabled": false}`,
+		`"eventDedup": {"enabled": true, "slotsExponent": 18}`,
 		`"fim": {"dedupConfig": {"dedupEnabled": false}}`,
 		`"nestedContainersEnabled": false`,
 		`"nestedContainerRules": ["R0010", "R1002", "R1004", "R1005", "R1006", "R1015", "R1032"]`,
@@ -130,7 +130,7 @@ func TestChartStandalonePemMode(t *testing.T) {
 	)
 	for _, want := range []string{
 		"name: vizier-pem",
-		"ghcr.io/k8sstormcenter/pem-direct:0.1.0-gregorian-rc.1@sha256:cb6224b634746425be3c80c2fa723782cff5278d04791d8a4d8ac418d0ed4225",
+		"ghcr.io/k8sstormcenter/pem-direct:0.1.0-heroic-rc.1@sha256:175465c5fdb125c753ae59c9988378a84d8bd8c68a68ed703e06b8c4f45c8af3",
 		"PL_STANDALONE_PEM",
 		"DX_STANDALONE_PEM",
 		"ADAPTIVE_MUTATION_ADDR",
@@ -444,7 +444,7 @@ func applyPemPatchAndValidateProbes(patchJSON string) error {
 					Containers: []corev1.Container{
 						{
 							Name:  "pem",
-							Image: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-gregorian-rc.1",
+							Image: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-heroic-rc.1",
 							ReadinessProbe: &corev1.Probe{
 								ProbeHandler: corev1.ProbeHandler{
 									HTTPGet: &corev1.HTTPGetAction{
@@ -918,8 +918,9 @@ dx:
 		envMap[e.Name] = e.Value
 	}
 	for k, want := range map[string]string{
-		"LOG_LEVEL":   "debug",
-		"CUSTOM_FLAG": "enabled",
+		"CLUSTER_NAME": "test-shoot",
+		"LOG_LEVEL":    "debug",
+		"CUSTOM_FLAG":  "enabled",
 	} {
 		if got, ok := envMap[k]; !ok || got != want {
 			t.Errorf("dx-daemon env[%q] = (%q, %v), want (%q, true)", k, got, ok, want)
