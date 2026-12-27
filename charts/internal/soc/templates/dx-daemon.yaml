@@ -197,6 +197,8 @@ rules:
   - security-profiles-operator.x-k8s.io
   resources:
   - apparmorprofiles
+  - selinuxprofiles
+  - rawselinuxprofiles
   - securityprofilenodestatuses
   verbs:
   - get

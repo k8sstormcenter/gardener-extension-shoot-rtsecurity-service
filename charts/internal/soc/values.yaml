@@ -11,7 +11,7 @@ clusterDomain: cluster.local
 # Images. Overridable per shoot through providerConfig.images.
 images:
   clickhouseOperator: "altinity/clickhouse-operator:0.26.0"
-  pixieOperator: "ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-heroic-rc.1@sha256:aafe250a20c6ef4a2f3c8af84af44c38b0965fb867966926bdf4ecc33fc4bbaa"
+  pixieOperator: "ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-intelligence-rc.1@sha256:66da6932a1f889a5d0d000805d95e23e3035349bd62026d6b98e926736c020f1"
   # Digest-pinned upstream because :24.3 is a floating minor that repoints across
   # 24.3.x and matches no published patch tag. Keep the digest form.
   clickhouseKeeper: "clickhouse/clickhouse-keeper:24.3@sha256:163a91f5fec55376205437d9449dfe23d89ce8ef381e027b7fbbdbc872b0c2f0"
@@ -33,7 +33,7 @@ images:
   # Digest-pinned like the rest: this is a pre-release line, where the tag moves.
   dxDaemon: "docker.io/tanzeee/dx-daemon:0.6.0-heroic-rc4@sha256:b420bbfea33d363b3ec2240639ee26f2362b40f4f07e42e4c86829b6b898714a"
   vizierPem: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-heroic-rc.1@sha256:5f87ffe6225595bcc82e93b92b393c21203859700a11ddae920362b90723992d"
-  standalonePem: "ghcr.io/k8sstormcenter/pem-direct:0.1.0-heroic-rc.1@sha256:175465c5fdb125c753ae59c9988378a84d8bd8c68a68ed703e06b8c4f45c8af3"
+  standalonePem: "ghcr.io/k8sstormcenter/pem-direct:0.1.0-intelligence-rc.1@sha256:4ab4d42690768e69d8e32ed7aa57b6fdd09eef35d257ec16ce776e3aac6861f6"
 
 # Namespaces the stack occupies in the shoot. Kept as values because the shoot's
 # own policies may force different ones.
