@@ -51,11 +51,11 @@ func TestChartExternalModeDefaults(t *testing.T) {
 		"profiles.sbob",
 		"name: bob-auto-sbob",
 		"DNS answer outside the profiled addresses",
-		"docker.io/tanzeee/adaptive-export:0.16.99-gregorian-rc1@sha256:3643ce2e4cacd5ce50ac6117d070f6134810becea30ec2b2526bb8f0256d391f",
-		"docker.io/tanzeee/dx-daemon:0.6.0-gregorian-rc1@sha256:61023cea0eca93b265b3cf019449074974751f430897c65bf24f8acd92bc1a1d",
-		"ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-gregorian-rc.1@sha256:575f127a06640dff84317be40cfcfa0eaf5b2a0c9bd084acdb628737334a24d",
-		"version: 0.14.23-gregorian-rc.1",
-		"docker.io/entlein/duckling:v0.1.0-gregorian-rc1-99d1dae6-garble@sha256:24297e626ed73cc1a543342b25cbeeda8d61ed1c2f4fc020276725197264b1c1",
+		"docker.io/tanzeee/adaptive-export:0.16.99-heroic-rc1@sha256:c65acdfab120ad96073774ccd1e6c4619af73b4028162c1c64bebf801c7fd1b1",
+		"docker.io/tanzeee/dx-daemon:0.6.0-heroic-rc1@sha256:f0f37183431279e7a5809a71f3a6d521f653940430a810e1bc374ba5c32faeec",
+		"ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-heroic-rc.1@sha256:aafe250a20c6ef4a2f3c8af84af44c38b0965fb867966926bdf4ecc33fc4bbaa",
+		"version: 0.14.23-heroic-rc.1",
+		"docker.io/entlein/duckling:v0.1.0-heroic-rc1-d5395d96-garble@sha256:a9422a0287a69e169c4ec15388ff887daf7cbf1d0a41058912ed0407c14dc15e",
 		"docker.io/entlein/duckling:m3-768ccf03-lts297-garble@sha256:017039e5df271866e7489a11bad4e15e10cc810a1f25b09b6d6b61996e517d57",
 		`"eventDedup": {"enabled": false}`,
 		`"fim": {"dedupConfig": {"dedupEnabled": false}}`,
@@ -130,7 +130,7 @@ func TestChartStandalonePemMode(t *testing.T) {
 	)
 	for _, want := range []string{
 		"name: vizier-pem",
-		"ghcr.io/k8sstormcenter/pem-direct:0.1.0-gregorian-rc.1@sha256:cb6224b634746425be3c80c2fa723782cff5278d04791d8a4d8ac418d0ed4225",
+		"ghcr.io/k8sstormcenter/pem-direct:0.1.0-heroic-rc.1@sha256:175465c5fdb125c753ae59c9988378a84d8bd8c68a68ed703e06b8c4f45c8af3",
 		"PL_STANDALONE_PEM",
 		"DX_STANDALONE_PEM",
 		"ADAPTIVE_MUTATION_ADDR",
@@ -444,7 +444,7 @@ func applyPemPatchAndValidateProbes(patchJSON string) error {
 					Containers: []corev1.Container{
 						{
 							Name:  "pem",
-							Image: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-gregorian-rc.1",
+							Image: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-heroic-rc.1",
 							ReadinessProbe: &corev1.Probe{
 								ProbeHandler: corev1.ProbeHandler{
 									HTTPGet: &corev1.HTTPGetAction{
