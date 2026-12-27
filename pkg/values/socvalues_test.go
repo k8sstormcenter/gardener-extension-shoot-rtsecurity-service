@@ -918,8 +918,9 @@ dx:
 		envMap[e.Name] = e.Value
 	}
 	for k, want := range map[string]string{
-		"LOG_LEVEL":   "debug",
-		"CUSTOM_FLAG": "enabled",
+		"CLUSTER_NAME": "test-shoot",
+		"LOG_LEVEL":    "debug",
+		"CUSTOM_FLAG":  "enabled",
 	} {
 		if got, ok := envMap[k]; !ok || got != want {
 			t.Errorf("dx-daemon env[%q] = (%q, %v), want (%q, true)", k, got, ok, want)
