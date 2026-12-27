@@ -16,12 +16,12 @@ images:
   # 24.3.x and matches no published patch tag. Keep the digest form.
   clickhouseKeeper: "clickhouse/clickhouse-keeper:24.3@sha256:163a91f5fec55376205437d9449dfe23d89ce8ef381e027b7fbbdbc872b0c2f0"
   clickhouseServer: "clickhouse/clickhouse-server:24.8"
-  kubescapeOperator: "docker.io/entlein/duckling:operator-fd64f3db"
+  kubescapeOperator: "docker.io/entlein/duckling:operator-aa09a81d@sha256:f12a80c0030bc5fb22acd99de4bdd3ef0a1ade02e294660600558b769a71bc56"
   kubescapeStorage: "docker.io/entlein/duckling:m3-768ccf03-lts297-garble@sha256:017039e5df271866e7489a11bad4e15e10cc810a1f25b09b6d6b61996e517d57"
   # Runs the two certgen init containers on storage.
   certgenKubectl: "docker.io/entlein/duckling:kubectl-1.36.1"
   # Digest-pinned: the tag moves during a pre-release line.
-  nodeAgent: "docker.io/entlein/duckling:v0.1.0-heroic-rc2-c0c067e1-garble@sha256:a33a7d4da8fef42b7e312bad7f468605813c53094971edf6cda0211465768f0c"
+  nodeAgent: "docker.io/entlein/duckling:v0.1.0-intelligence-rc1-57634cc3-garble@sha256:90ee16c9d33b2fc0dfdc948474514da7fd005c76ed8142a71963cb9273411624"
   # Needs kubectl AND a shell. Two wrong answers already: bitnami/kubectl was withdrawn
   # from docker.io and resolves to NotFound, and registry.k8s.io/kubectl is distroless, so
   # its pod dies on exec /bin/sh. This image declares /bin/sh as its own default command.
@@ -31,9 +31,9 @@ images:
   tlsKubectl: "docker.io/billofbehavior/bob-operator:kubectl-1.36.1@sha256:e2b97dde9666986c61c56d49aae85a714b89b69392baa531438e74ec34096fb4"
   adaptiveExport: "docker.io/tanzeee/adaptive-export:0.16.99-intelligence-rc1@sha256:99cd7a12a5f4f9a3bd3e1db318d0d0d4f21d880e2fecea9b7e5611686a4747fa"
   # Digest-pinned like the rest: this is a pre-release line, where the tag moves.
-  dxDaemon: "docker.io/tanzeee/dx-daemon:0.6.0-intelligence-rc2@sha256:b5208f4b847ccfa8e8f3101b0660d80f1900aec0e1540a54c7be2a4312f21fb3"
-  vizierPem: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-intelligence-rc.1@sha256:c0f0d3ce8e528c53afbccf1a28b33d5ad926525463cddbe15fd1740e4564d41b"
-  standalonePem: "ghcr.io/k8sstormcenter/pem-direct:0.1.0-intelligence-rc.1@sha256:4ab4d42690768e69d8e32ed7aa57b6fdd09eef35d257ec16ce776e3aac6861f6"
+  dxDaemon: "docker.io/tanzeee/dx-daemon:0.6.0-intelligence-rc3@sha256:a655ed14ea98da7d3cfe98c9cc62e2795f92a7e17f53120bd128bf9010d02a40"
+  vizierPem: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-intelligence-rc.2@sha256:7b52cec8f33f1f168a72fbf819fea8d5ad472fd10890f84e2e77b64bd27f0c77"
+  standalonePem: "ghcr.io/k8sstormcenter/pem-direct:0.1.0-intelligence-rc.2@sha256:e8e36119b847bac85df6e6af19d068bc1f7919d4de8fda54d4e53c419a9ee0d3"
 
 # Namespaces the stack occupies in the shoot. Kept as values because the shoot's
 # own policies may force different ones.
@@ -60,7 +60,7 @@ pixie:
   enabled: true
   mode: "external" # external | standalone-pem
   cloudAddr: ""
-  vizierVersion: "0.14.23-intelligence-rc.1"
+  vizierVersion: "0.14.23-intelligence-rc.2"
   disableAutoUpdate: true
   dataAccess: Full
   pemMemoryLimit: 1536Mi
@@ -243,6 +243,11 @@ kubescape:
   # A knob rather than a literal so changing it does not need the vendored render touched
   # again; it feeds the sensor config, so changing it rolls the sensor.
   dnsReportFailures: true
+  spoController:
+    enabled: true
+    reconcileInterval: 15s
+    gcGracePeriod: 10m
+    spoVersion: ""
   # Suggester: in-agent profile suggestion is disabled because standalone auto-profile
   # generation handles candidate derivation out-of-process.
   #

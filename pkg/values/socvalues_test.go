@@ -52,7 +52,7 @@ func TestChartExternalModeDefaults(t *testing.T) {
 		"name: bob-auto-sbob",
 		"DNS answer outside the profiled addresses",
 		"docker.io/tanzeee/adaptive-export:0.16.99-intelligence-rc1@sha256:99cd7a12a5f4f9a3bd3e1db318d0d0d4f21d880e2fecea9b7e5611686a4747fa",
-		"docker.io/tanzeee/dx-daemon:0.6.0-intelligence-rc2@sha256:b5208f4b847ccfa8e8f3101b0660d80f1900aec0e1540a54c7be2a4312f21fb3",
+		"docker.io/tanzeee/dx-daemon:0.6.0-intelligence-rc3@sha256:a655ed14ea98da7d3cfe98c9cc62e2795f92a7e17f53120bd128bf9010d02a40",
 		"ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-intelligence-rc.1@sha256:66da6932a1f889a5d0d000805d95e23e3035349bd62026d6b98e926736c020f1",
 		"selinuxprofiles",
 		"rawselinuxprofiles",
@@ -62,10 +62,14 @@ func TestChartExternalModeDefaults(t *testing.T) {
 		"900",
 		"PX_TOTAL_CONN_TRACKER_MEM_USAGE",
 		"134217728",
-		"version: 0.14.23-intelligence-rc.1",
-		"docker.io/entlein/duckling:v0.1.0-heroic-rc2-c0c067e1-garble@sha256:a33a7d4da8fef42b7e312bad7f468605813c53094971edf6cda0211465768f0c",
+		"version: 0.14.23-intelligence-rc.2",
+		"docker.io/entlein/duckling:v0.1.0-intelligence-rc1-57634cc3-garble@sha256:90ee16c9d33b2fc0dfdc948474514da7fd005c76ed8142a71963cb9273411624",
+		"docker.io/entlein/duckling:operator-aa09a81d@sha256:f12a80c0030bc5fb22acd99de4bdd3ef0a1ade02e294660600558b769a71bc56",
 		"docker.io/entlein/duckling:m3-768ccf03-lts297-garble@sha256:017039e5df271866e7489a11bad4e15e10cc810a1f25b09b6d6b61996e517d57",
 		`"eventDedup": {"enabled": true, "slotsExponent": 18}`,
+		`"spoController": {`,
+		"name: apparmorattachments.sbob.k8sstormcenter.io",
+		"name: POD_NAMESPACE",
 		`"fim": {"dedupConfig": {"dedupEnabled": false}}`,
 		`"nestedContainersEnabled": false`,
 		`"nestedContainerRules": ["R0010", "R1002", "R1004", "R1005", "R1006", "R1015", "R1032"]`,
@@ -173,7 +177,7 @@ func TestChartStandalonePemMode(t *testing.T) {
 	)
 	for _, want := range []string{
 		"name: vizier-pem",
-		"ghcr.io/k8sstormcenter/pem-direct:0.1.0-intelligence-rc.1@sha256:4ab4d42690768e69d8e32ed7aa57b6fdd09eef35d257ec16ce776e3aac6861f6",
+		"ghcr.io/k8sstormcenter/pem-direct:0.1.0-intelligence-rc.2@sha256:e8e36119b847bac85df6e6af19d068bc1f7919d4de8fda54d4e53c419a9ee0d3",
 		"PL_STANDALONE_PEM",
 		"DX_STANDALONE_PEM",
 		"ADAPTIVE_MUTATION_ADDR",
@@ -487,7 +491,7 @@ func applyPemPatchAndValidateProbes(patchJSON string) error {
 					Containers: []corev1.Container{
 						{
 							Name:  "pem",
-							Image: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-intelligence-rc.1",
+							Image: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-intelligence-rc.2",
 							ReadinessProbe: &corev1.Probe{
 								ProbeHandler: corev1.ProbeHandler{
 									HTTPGet: &corev1.HTTPGetAction{
