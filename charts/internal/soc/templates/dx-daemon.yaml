@@ -407,6 +407,8 @@ runs: the same document would score correctly on one load and nothing on the nex
           value: {{ .Values.dx.suspicion | default "1" | quote }}
         - name: DX_REQUEST_EFFECT
           value: {{ .Values.dx.requestEffect | default "2" | quote }}
+        - name: DX_SCORER_B
+          value: {{ .Values.dx.scorerB | default "1" | quote }}
         - name: DX_EVIDENCE_GRAPH_CH
           value: {{ include "soc.clickhouse.httpURL" . }}
         - name: DX_ORDERS_CH
