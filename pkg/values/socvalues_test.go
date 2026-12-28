@@ -52,7 +52,7 @@ func TestChartExternalModeDefaults(t *testing.T) {
 		"name: bob-auto-sbob",
 		"DNS answer outside the profiled addresses",
 		"docker.io/tanzeee/adaptive-export:0.16.99-justice-rc5@sha256:7c775e8eb37146498ceb63a03214c87c89dfea9ddf1e3ca31544693cdf8c2d1f",
-		"docker.io/tanzeee/dx-daemon:0.6.0-justice-rc10@sha256:2058784890e6d4d5992f874ad4f5cd4728473122ac77cdc2b833f381952d0ebb",
+		"docker.io/tanzeee/dx-daemon:0.6.0-justice-rc12@sha256:8966d0ad942d2dd5ae0c15522450e2a7ad8cc8431404abf9152ec82c1f4b1783",
 		"name: DX_SCORER_B",
 		"ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-intelligence-rc.1@sha256:66da6932a1f889a5d0d000805d95e23e3035349bd62026d6b98e926736c020f1",
 		"selinuxprofiles",
