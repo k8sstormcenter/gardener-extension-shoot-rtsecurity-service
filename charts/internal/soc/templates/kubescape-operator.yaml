@@ -1400,7 +1400,7 @@ kind: CustomResourceDefinition
 metadata:
   name: apparmorattachments.sbob.k8sstormcenter.io
   labels:
-    helm.sh/chart: bob-daemon-1.41.0-duckling300-intelligence-rc1
+    helm.sh/chart: bob-daemon-1.41.0-duckling301-justice-rc1
     app.kubernetes.io/name: bob-daemon
     app.kubernetes.io/instance: bob-daemon
     app.kubernetes.io/component: bob-operator
@@ -1475,6 +1475,8 @@ spec:
                   minLength: 1
                 expectedSpecChecksum:
                   type: string
+                expectedImageDigest:
+                  type: string
             status:
               type: object
               properties:
@@ -1486,6 +1488,10 @@ spec:
                 appliedMode:
                   type: string
                 appliedProfile:
+                  type: string
+                verifiedImageDigest:
+                  type: string
+                verifiedSpecChecksum:
                   type: string
                 message:
                   type: string
