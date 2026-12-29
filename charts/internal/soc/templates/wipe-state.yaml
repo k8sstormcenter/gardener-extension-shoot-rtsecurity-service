@@ -341,10 +341,10 @@ spec:
             wait_pods_gone "$PL_NS" "name=adaptive-export"
           fi
 
-          # Step 2: Drop ONLY shoot-local forensic_db (never central ClickHouse or scan_* databases).
+          # Step 2: Drop ONLY shoot-local forensic_db and sensor_db (never central ClickHouse or scan_* databases).
           if [ "$WIPE_FORENSIC_DB" = "true" ]; then
             if ledger_has db_wiped "$WIPE_GEN"; then
-              echo "forensic_db already wiped for generation ${WIPE_GEN}; skipping DROP DATABASE"
+              echo "forensic_db and sensor_db already wiped for generation ${WIPE_GEN}; skipping DROP DATABASE"
               delete_ch_rbac
             else
               CH_POD=""
@@ -363,21 +363,22 @@ spec:
                 exit 1
               fi
               MAX_DB_BYTES=$((MAX_DB_GIB * 1073741824))
-              DB_BYTES=$(kubectl -n "$CH_NS" exec "$CH_POD" -- clickhouse-client --query "SELECT toUInt64(coalesce(sum(bytes_on_disk), 0)) FROM system.parts WHERE database = 'forensic_db'" | tr -d '[:space:]')
+              DB_BYTES=$(kubectl -n "$CH_NS" exec "$CH_POD" -- clickhouse-client --query "SELECT toUInt64(coalesce(sum(bytes_on_disk), 0)) FROM system.parts WHERE database IN ('forensic_db', 'sensor_db')" | tr -d '[:space:]')
               case "$DB_BYTES" in
                 ''|*[!0-9]*)
-                  echo "failed to read forensic_db size: '$DB_BYTES'" >&2
+                  echo "failed to read forensic_db/sensor_db size: '$DB_BYTES'" >&2
                   exit 1
                   ;;
               esac
               if [ "$DB_BYTES" -gt "$MAX_DB_BYTES" ]; then
-                echo "refusing to drop forensic_db: size ${DB_BYTES} bytes exceeds maxDatabaseGiB=${MAX_DB_GIB} (${MAX_DB_BYTES} bytes)" >&2
+                echo "refusing to drop forensic_db/sensor_db: size ${DB_BYTES} bytes exceeds maxDatabaseGiB=${MAX_DB_GIB} (${MAX_DB_BYTES} bytes)" >&2
                 exit 1
               fi
-              echo "dropping forensic_db on $CH_NS/$CH_POD (${DB_BYTES} bytes <= ${MAX_DB_BYTES})"
+              echo "dropping forensic_db and sensor_db on $CH_NS/$CH_POD (${DB_BYTES} bytes <= ${MAX_DB_BYTES})"
               # Record db_wiped BEFORE DROP so a failed ledger write aborts without data loss and retries never drop twice.
               ledger_add db_wiped "$WIPE_GEN"
               kubectl -n "$CH_NS" exec "$CH_POD" -- clickhouse-client --query "DROP DATABASE IF EXISTS forensic_db SYNC"
+              kubectl -n "$CH_NS" exec "$CH_POD" -- clickhouse-client --query "DROP DATABASE IF EXISTS sensor_db SYNC"
               kubectl -n "$CH_NS" exec "$CH_POD" -- clickhouse-client --query "CREATE DATABASE IF NOT EXISTS forensic_db"
               if [ -f /schema/schema.sql ]; then
                 echo "re-applying base ClickHouse schema from /schema/schema.sql"

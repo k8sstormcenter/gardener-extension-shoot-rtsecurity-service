@@ -60,6 +60,12 @@ rules:
   - apiGroups: ["apps"]
     resources: ["replicasets"]
     verbs: ["get", "list"]
+  - apiGroups: ["apps"]
+    resources: ["controllerrevisions"]
+    verbs: ["get", "list"]
+  - apiGroups: ["actions.github.com"]
+    resources: ["autoscalingrunnersets", "ephemeralrunnersets", "ephemeralrunners"]
+    verbs: ["get", "list"]
   - apiGroups: ["networking.k8s.io"]
     resources: ["networkpolicies"]
     verbs: ["list"]
@@ -148,7 +154,7 @@ spec:
   concurrencyPolicy: Forbid
   jobTemplate:
     spec:
-      activeDeadlineSeconds: {{ .Values.bobAutoSBoB.activeDeadlineSeconds | default 600 }}
+      activeDeadlineSeconds: {{ .Values.bobAutoSBoB.activeDeadlineSeconds | default 3600 }}
       template:
         spec:
           serviceAccountName: bob-auto-sbob
@@ -189,6 +195,14 @@ spec:
                   value: "true"
                 - name: HOME
                   value: "/tmp"
+                - name: CLICKHOUSE_URL
+                  value: {{ include "soc.clickhouse.httpEndpoint" . | quote }}
+                - name: CLICKHOUSE_USER
+                  value: "bob_daemon"
+                - name: CLICKHOUSE_DATABASE
+                  value: "sensor_db"
+                - name: CLICKHOUSE_SERVER_NAME
+                  value: {{ include "soc.clickhouse.host" . | quote }}
                 {{- $autoRes := .Values.bobAutoSBoB.resources | default (dict "requests" (dict "cpu" "50m" "memory" "128Mi") "limits" (dict "cpu" "500m" "memory" "1Gi")) }}
                 {{- if and $autoRes.limits $autoRes.limits.memory }}
                 - name: GOMEMLIMIT
@@ -208,7 +222,42 @@ spec:
               volumeMounts:
                 - name: tmp
                   mountPath: /tmp
+                - name: bob-clickhouse-tls
+                  mountPath: /etc/ch-client
+                  readOnly: true
           volumes:
             - name: tmp
               emptyDir: {}
+            - name: bob-clickhouse-tls
+              secret:
+                secretName: bob-clickhouse-tls
+                optional: true
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: bob-auto-sbob-marks
+  namespace: {{ $bobNs | quote }}
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: ["bob-auto-sbob-marks"]
+    verbs: ["get", "update", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: bob-auto-sbob-marks
+  namespace: {{ $bobNs | quote }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: bob-auto-sbob-marks
+subjects:
+  - kind: ServiceAccount
+    name: bob-auto-sbob
+    namespace: {{ $bobNs }}
 {{- end }}
