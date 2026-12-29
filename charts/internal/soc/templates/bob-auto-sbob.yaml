@@ -167,7 +167,7 @@ spec:
               command: ["/usr/bin/bob-auto-sbob"]
               env:
                 - name: INTERVAL
-                  value: {{ .Values.bobAutoSBoB.interval | default "3h" | quote }}
+                  value: {{ .Values.bobAutoSBoB.interval | default "30m" | quote }}
                 - name: EXCLUDE_NAMESPACES
                   value: {{ join "," $excludeNs | quote }}
                 - name: INCLUDE_NAMESPACES
