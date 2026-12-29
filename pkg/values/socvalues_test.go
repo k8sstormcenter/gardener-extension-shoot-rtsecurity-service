@@ -50,9 +50,13 @@ func TestChartExternalModeDefaults(t *testing.T) {
 		"PL_WORKLOAD_PROFILE_GROUP",
 		"profiles.sbob",
 		"name: bob-auto-sbob",
+		"name: bob-auto-sbob-marks",
+		"bob_daemon:$HONEY_NS:bob-clickhouse-tls",
+		"CLICKHOUSE_DATABASE",
+		"sensor_db",
 		"DNS answer outside the profiled addresses",
-		"docker.io/tanzeee/adaptive-export:0.16.99-justice-rc5@sha256:7c775e8eb37146498ceb63a03214c87c89dfea9ddf1e3ca31544693cdf8c2d1f",
-		"docker.io/tanzeee/dx-daemon:0.6.0-justice-rc12@sha256:8966d0ad942d2dd5ae0c15522450e2a7ad8cc8431404abf9152ec82c1f4b1783",
+		"docker.io/tanzeee/adaptive-export:0.16.99-kickass-rc1@sha256:7b237c663e69bd913037807cb67012423d0015be5380fc479cee34032df0860e",
+		"docker.io/tanzeee/dx-daemon:0.6.0-kickass-rc1@sha256:d50d2b3aa00b6e9f0461dc54fbc420918f397564c5b742ad0a469daea21fb0a8",
 		"name: DX_SCORER_B",
 		"ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-intelligence-rc.1@sha256:66da6932a1f889a5d0d000805d95e23e3035349bd62026d6b98e926736c020f1",
 		"selinuxprofiles",
@@ -64,7 +68,7 @@ func TestChartExternalModeDefaults(t *testing.T) {
 		"PX_TOTAL_CONN_TRACKER_MEM_USAGE",
 		"134217728",
 		"version: 0.14.23-justice-rc.2",
-		"docker.io/entlein/duckling:v0.1.0-intelligence-rc1-57634cc3-garble@sha256:90ee16c9d33b2fc0dfdc948474514da7fd005c76ed8142a71963cb9273411624",
+		"docker.io/entlein/duckling:v0.1.0-kickass-rc3-1902e752-garble@sha256:291d1e25e1d839b0b885abcca467eae39c63458cd92b6fdda5d7b689ba51b761",
 		"docker.io/entlein/duckling:operator-66d82249@sha256:29055a76d39e86df8c113f9e4b9ebf3523abca429dfadc1adb9ffa9cce58eacc",
 		"docker.io/entlein/duckling:m3-768ccf03-lts297-garble@sha256:017039e5df271866e7489a11bad4e15e10cc810a1f25b09b6d6b61996e517d57",
 		`"eventDedup": {"enabled": true, "slotsExponent": 18}`,
@@ -287,6 +291,7 @@ func TestChartWipeState(t *testing.T) {
 		`resources.gardener.cloud/ignore: "true"`,
 		"resources.gardener.cloud/keep-object: \"true\"",
 		"DROP DATABASE IF EXISTS forensic_db",
+		"DROP DATABASE IF EXISTS sensor_db",
 		"MAX_DB_GIB",
 		"meta_replicas",
 		"desiredNumberScheduled",
@@ -625,7 +630,7 @@ func TestBobAutoSBoBRBACMatchesBobDaemonChart(t *testing.T) {
 		t.Skip("helm not installed")
 	}
 
-	chartVersion := "1.41.0-duckling293-bastion-rc1"
+	chartVersion := "1.41.0-duckling302-kickass-rc3"
 
 	tmpDir := t.TempDir()
 	pullOut, err := exec.Command(

@@ -9,6 +9,7 @@ native TLS (9440), HTTPS (8443), and dx-daemon (:9099):
   - <pixie>/clickhouse-client-tls              (CN forensic_analyst)
   - <pixie>/adaptive-export-clickhouse-tls     (CN ingest_writer)
   - <honey>/dx-clickhouse-tls                  (CN dx_reader)
+  - <honey>/bob-clickhouse-tls                 (CN bob_daemon)
   - <honey>/dx-server-tls                      (serverAuth for dx-daemon :9099)
   - <pixie>/dx-scrubber-ca                     (ca.crt verifying dx-daemon :9099 from query-broker)
   - <clickhouse>/soc-schema-clickhouse-tls     (CN ingest_writer, for soc-clickhouse-schema)
@@ -104,7 +105,7 @@ metadata:
     # mode: Ignore would skip creation, so a new Job name never runs; ignore=true
     # creates the Job once and never updates it.
     resources.gardener.cloud/ignore: "true"
-  name: soc-clickhouse-tls-{{ printf "v5|%s|%v|%s|%s|%s|%s" $tlsImg .Values.clickhouse.deployOperator .Values.namespaces.clickhouse .Values.namespaces.pixie .Values.namespaces.honey (.Values.clusterDomain | default "cluster.local") | sha256sum | trunc 8 }}
+  name: soc-clickhouse-tls-{{ printf "v6|%s|%v|%s|%s|%s|%s" $tlsImg .Values.clickhouse.deployOperator .Values.namespaces.clickhouse .Values.namespaces.pixie .Values.namespaces.honey (.Values.clusterDomain | default "cluster.local") | sha256sum | trunc 8 }}
   namespace: {{ $jobNs }}
 spec:
   backoffLimit: 30
@@ -134,6 +135,7 @@ spec:
           forensic_analyst:$PL_NS:clickhouse-client-tls
           ingest_writer:$PL_NS:adaptive-export-clickhouse-tls
           dx_reader:$HONEY_NS:dx-clickhouse-tls
+          bob_daemon:$HONEY_NS:bob-clickhouse-tls
           dx_server:$HONEY_NS:dx-server-tls
           ingest_writer:$CH_NS:soc-schema-clickhouse-tls
           "
@@ -293,7 +295,7 @@ spec:
           }
           leaf server "$svc.$CH_NS.svc.$CLUSTER_DOMAIN" server.ext
           leaf dx_server "dx-daemon.$HONEY_NS.svc.$CLUSTER_DOMAIN" dx-server.ext
-          for user in forensic_analyst ingest_writer dx_reader; do
+          for user in forensic_analyst ingest_writer dx_reader bob_daemon; do
             leaf "$user" "$user" client.ext
           done
           rm -f ca.key
@@ -316,8 +318,9 @@ spec:
           if $renewal; then
             kubectl -n "$CH_NS" delete pod -l "clickhouse.altinity.com/chi=$CHI" --ignore-not-found --wait=false >/dev/null
             kubectl -n "$HONEY_NS" delete pod -l "app=dx-daemon" --ignore-not-found --wait=false >/dev/null
+            kubectl -n "$HONEY_NS" delete pod -l "app=bob-daemon" --ignore-not-found --wait=false >/dev/null
             kubectl -n "$PL_NS" delete pod -l "name in (vizier-pem,kelvin,vizier-query-broker,adaptive-export)" --ignore-not-found --wait=false >/dev/null
-            echo "ClickHouse, dx-daemon, and Pixie pods restarted with the new certificates"
+            echo "ClickHouse, dx-daemon, bob-daemon, and Pixie pods restarted with the new certificates"
           fi
         env:
         - name: HOME

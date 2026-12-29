@@ -1862,6 +1862,12 @@ rules:
 - apiGroups: ["apps"]
   resources: ["deployments", "daemonsets", "statefulsets", "replicasets"]
   verbs: ["get", "watch", "list"]
+- apiGroups: ["apps"]
+  resources: ["controllerrevisions"]
+  verbs: ["get", "list"]
+- apiGroups: ["actions.github.com"]
+  resources: ["autoscalingrunnersets", "ephemeralrunnersets", "ephemeralrunners"]
+  verbs: ["get", "watch", "list"]
 - apiGroups: ["kubescape.io"]
   resources: ["seccompprofiles"]
   verbs: ["get", "watch", "list"]
@@ -2519,6 +2525,10 @@ spec:
       - name: bundle-policy
         configMap:
           name: bob-daemon-bundle-policy
+      - name: bob-clickhouse-tls
+        secret:
+          secretName: bob-clickhouse-tls
+          optional: true
       containers:
       
       
@@ -2591,6 +2601,14 @@ spec:
                 fieldPath: spec.nodeName
           - name: ENABLE_PROFILER
             value: "1"
+          - name: CLICKHOUSE_URL
+            value: {{ include "soc.clickhouse.httpEndpoint" . | quote }}
+          - name: CLICKHOUSE_USER
+            value: "bob_daemon"
+          - name: CLICKHOUSE_DATABASE
+            value: "sensor_db"
+          - name: CLICKHOUSE_SERVER_NAME
+            value: {{ include "soc.clickhouse.host" . | quote }}
         securityContext:
           runAsUser: 0
           privileged: false
@@ -2654,6 +2672,9 @@ spec:
             subPath: "config.json"
           - name: bundle-policy
             mountPath: /etc/bundle
+            readOnly: true
+          - name: bob-clickhouse-tls
+            mountPath: /etc/ch-client
             readOnly: true
       nodeSelector:
       

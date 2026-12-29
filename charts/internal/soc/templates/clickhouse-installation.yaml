@@ -138,6 +138,13 @@ spec:
       dx_reader/quota: default
       dx_reader/grants/query: "GRANT SELECT ON forensic_db.*"
 
+      # Sensor user: isolated sensor_db database only (no grants on forensic_db).
+      bob_daemon/profile: ingest_service
+      bob_daemon/ssl_certificates/common_name: bob_daemon
+      bob_daemon/networks/ip: "::/0"
+      bob_daemon/quota: default
+      bob_daemon/grants/query: "GRANT SELECT, INSERT, CREATE DATABASE, CREATE TABLE ON sensor_db.*"
+
       # provisioning account (databases, users, quotas); certificate login only
       provisioner/access_management: "1"
       provisioner/ssl_certificates/common_name: provisioner
