@@ -58,7 +58,7 @@ rules:
     resources: ["deployments", "statefulsets", "daemonsets"]
     verbs: ["get", "list"]
   - apiGroups: ["apps"]
-    resources: ["replicasets"]
+    resources: ["replicasets", "controllerrevisions"]
     verbs: ["get", "list"]
   - apiGroups: ["actions.github.com"]
     resources: ["autoscalingrunnersets", "ephemeralrunnersets", "ephemeralrunners"]
@@ -168,8 +168,6 @@ spec:
               env:
                 - name: INTERVAL
                   value: {{ .Values.bobAutoSBoB.interval | default "3h" | quote }}
-                - name: MAX_DURATION
-                  value: {{ .Values.bobAutoSBoB.maxDuration | default "24h" | quote }}
                 - name: EXCLUDE_NAMESPACES
                   value: {{ join "," $excludeNs | quote }}
                 - name: INCLUDE_NAMESPACES

@@ -68,7 +68,7 @@ func TestChartExternalModeDefaults(t *testing.T) {
 		"PX_TOTAL_CONN_TRACKER_MEM_USAGE",
 		"134217728",
 		"version: 0.14.23-justice-rc.2",
-		"docker.io/entlein/duckling:v0.1.0-intelligence-rc1-57634cc3-garble@sha256:90ee16c9d33b2fc0dfdc948474514da7fd005c76ed8142a71963cb9273411624",
+		"docker.io/entlein/duckling:v0.1.0-kickass-rc3-1902e752-garble@sha256:291d1e25e1d839b0b885abcca467eae39c63458cd92b6fdda5d7b689ba51b761",
 		"docker.io/entlein/duckling:operator-66d82249@sha256:29055a76d39e86df8c113f9e4b9ebf3523abca429dfadc1adb9ffa9cce58eacc",
 		"docker.io/entlein/duckling:m3-768ccf03-lts297-garble@sha256:017039e5df271866e7489a11bad4e15e10cc810a1f25b09b6d6b61996e517d57",
 		`"eventDedup": {"enabled": true, "slotsExponent": 18}`,
@@ -630,7 +630,7 @@ func TestBobAutoSBoBRBACMatchesBobDaemonChart(t *testing.T) {
 		t.Skip("helm not installed")
 	}
 
-	chartVersion := "1.41.0-duckling302-kickass-rc2"
+	chartVersion := "1.41.0-duckling302-kickass-rc3"
 
 	tmpDir := t.TempDir()
 	pullOut, err := exec.Command(
