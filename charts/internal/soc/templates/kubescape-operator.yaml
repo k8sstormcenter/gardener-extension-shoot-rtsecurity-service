@@ -1445,7 +1445,9 @@ spec:
                 - workloadRef
                 - container
                 - mode
-                - localhostProfile
+              x-kubernetes-validations:
+                - rule: "self.mode == 'Off' || (has(self.localhostProfile) && size(self.localhostProfile) > 0)"
+                  message: "localhostProfile is required when mode is Complain or Enforce"
               properties:
                 workloadRef:
                   type: object
@@ -1470,9 +1472,9 @@ spec:
                   enum:
                     - Complain
                     - Enforce
+                    - "Off"
                 localhostProfile:
                   type: string
-                  minLength: 1
                 expectedSpecChecksum:
                   type: string
                 expectedImageDigest:
@@ -1948,7 +1950,7 @@ rules:
     verbs: ["get", "watch", "list", "delete"]
   - apiGroups: ["profiles.sbob"]
     resources: ["runtimeprofiles"]
-    verbs: ["get", "watch", "list", "delete"]
+    verbs: ["get", "watch", "list", "create", "update", "patch", "delete"]
   - apiGroups: ["rules.sbob"]
     resources: ["runtimerulealertbindings", "rules"]
     verbs: ["list", "watch", "get"]
@@ -1970,13 +1972,13 @@ rules:
   {{- if .Values.kubescape.spoController.enabled }}
   - apiGroups: ["security-profiles-operator.x-k8s.io"]
     resources: ["apparmorprofiles", "selinuxprofiles", "rawselinuxprofiles"]
-    verbs: ["get", "list", "watch", "create", "delete"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
   - apiGroups: ["security-profiles-operator.x-k8s.io"]
     resources: ["securityprofilenodestatuses"]
     verbs: ["get", "list", "watch"]
   - apiGroups: ["sbob.k8sstormcenter.io"]
     resources: ["apparmorattachments"]
-    verbs: ["get", "list", "watch"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
   - apiGroups: ["sbob.k8sstormcenter.io"]
     resources: ["apparmorattachments/status"]
     verbs: ["update", "patch"]
