@@ -36,6 +36,8 @@ Add the extension to your shoot manifest:
     - type: shoot-rtsecurity-service
 ```
 
+> **IMPORTANT:** After an install or a wipe, every application workload needs one rolling restart once `bob-daemon` is Ready on all nodes so it receives an SBoB.
+
 For a full shoot extension section configuration, refer to the [configuration documentation](docs/extension-configuration.md)
 
 
