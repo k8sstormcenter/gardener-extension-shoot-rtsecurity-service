@@ -1,0 +1,1 @@
+IMPORTANT: After an install or a wipe, every application workload needs one rolling restart once bob-daemon is Ready on all nodes so it receives an SBoB.
