@@ -630,7 +630,7 @@ func TestBobAutoSBoBRBACMatchesBobDaemonChart(t *testing.T) {
 		t.Skip("helm not installed")
 	}
 
-	chartVersion := "1.41.0-duckling293-bastion-rc1"
+	chartVersion := "1.41.0-duckling302-kickass-rc2"
 
 	tmpDir := t.TempDir()
 	pullOut, err := exec.Command(

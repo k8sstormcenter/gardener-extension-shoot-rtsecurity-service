@@ -273,7 +273,7 @@ kubescape:
   learn:
     initialDelay: 15s
     updatePeriod: 30s
-    maxSniffingTime: 10m
+    maxSniffingTime: 3h
     # How often a host profile is rewritten. Arrived with the chunk-growth fix and defaults to
     # 30m upstream, which is 60x less often than the general update period: fewer rewrites means
     # fewer timeseries chunks, which is the growth this is meant to curb. The cost is freshness —
