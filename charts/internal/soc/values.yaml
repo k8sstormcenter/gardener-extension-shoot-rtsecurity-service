@@ -445,7 +445,7 @@ dx:
 # NO CLEAN RUN, NO SBOB.
 bobAutoSBoB:
   enabled: true
-  interval: 3h
+  interval: 30m
   maxDuration: 24h
   schedule: "*/15 * * * *"
   bindPrefix: ""
