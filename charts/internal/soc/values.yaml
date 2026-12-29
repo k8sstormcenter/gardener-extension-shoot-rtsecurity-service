@@ -31,7 +31,7 @@ images:
   tlsKubectl: "docker.io/billofbehavior/bob-operator:kubectl-1.36.1@sha256:e2b97dde9666986c61c56d49aae85a714b89b69392baa531438e74ec34096fb4"
   adaptiveExport: "docker.io/tanzeee/adaptive-export:0.16.99-kickass-rc1@sha256:7b237c663e69bd913037807cb67012423d0015be5380fc479cee34032df0860e"
   # Digest-pinned like the rest: this is a pre-release line, where the tag moves.
-  dxDaemon: "docker.io/tanzeee/dx-daemon:0.6.0-kickass-rc3@sha256:cfb940f80c28a433e842349f723eecacd74031530de780c989f803ab6da3d2db"
+  dxDaemon: "docker.io/tanzeee/dx-daemon:0.6.0-kickass-rc4@sha256:f5493ee015361be6502d8eac9f52e39fcd280f1cb5231cecc8df0c036cc1264e"
   vizierPem: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-justice-rc.2@sha256:ad8b4f66c2d7a7d279c2dcb077dab032b4f524f84a5b7843544b4aa84f449b2f"
   standalonePem: "ghcr.io/k8sstormcenter/pem-direct:0.1.0-justice-rc.2@sha256:e4faa75aacc58211e4956378364f91b67418b361ec4ed4b9bb26a374d70601d4"
 
