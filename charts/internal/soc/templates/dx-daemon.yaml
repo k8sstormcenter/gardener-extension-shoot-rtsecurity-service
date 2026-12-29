@@ -128,6 +128,9 @@ rules:
   resourceNames:
   - dx-kssync
   - dx-apparmor
+{{- if eq (include "soc.dxCalibrator.enabled" .) "true" }}
+  - dx-calibrator
+{{- end }}
   resources:
   - leases
   verbs:
@@ -214,6 +217,12 @@ rules:
   - /openid/v1/jwks
   verbs:
   - get
+{{- if eq (include "soc.dxCalibrator.enabled" .) "true" }}
+- apiGroups: [""]
+  resources: ["namespaces"]
+  resourceNames: ["kube-system"]
+  verbs: ["get"]
+{{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -413,6 +422,16 @@ runs: the same document would score correctly on one load and nothing on the nex
           value: {{ include "soc.clickhouse.httpURL" . }}
         - name: DX_ORDERS_CH
           value: {{ include "soc.clickhouse.httpURL" . }}
+{{- if eq (include "soc.dxCalibrator.enabled" .) "true" }}
+        - name: DX_CALIBRATOR_URL
+          value: {{ printf "https://dx-calibrator.%s.svc:9443" .Values.namespaces.honey | quote }}
+        - name: DX_CALIBRATOR_CA
+          value: /etc/dx-calibrator/ca.crt
+        - name: DX_CALIBRATOR_TOKEN_FILE
+          value: /var/run/secrets/dx-calibrator/token
+        - name: DX_CALIBRATOR_ACCOUNT
+          value: {{ printf "system:serviceaccount:%s:dx-calibrator" .Values.namespaces.honey | quote }}
+{{- end }}
         {{- with .Values.dx.extraEnv }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -459,6 +478,14 @@ degrading it. A host binding nothing in the chart dials is not worth that.
         - name: px-soc-token
           mountPath: /var/run/secrets/px-soc
           readOnly: true
+{{- if eq (include "soc.dxCalibrator.enabled" .) "true" }}
+        - name: calibrator-ca
+          mountPath: /etc/dx-calibrator
+          readOnly: true
+        - name: calibrator-token
+          mountPath: /var/run/secrets/dx-calibrator
+          readOnly: true
+{{- end }}
         {{- if not (eq .Values.dx.mountHostLogs false) }}
         - name: host-var-log
           mountPath: /host/var/log
@@ -508,6 +535,21 @@ degrading it. A host binding nothing in the chart dials is not worth that.
               audience: px-soc
               expirationSeconds: 600
               path: token
+{{- if eq (include "soc.dxCalibrator.enabled" .) "true" }}
+      - name: calibrator-ca
+        secret:
+          secretName: dx-calibrator-tls
+          items:
+          - key: ca.crt
+            path: ca.crt
+      - name: calibrator-token
+        projected:
+          sources:
+          - serviceAccountToken:
+              audience: dx-calibrator
+              expirationSeconds: 3600
+              path: token
+{{- end }}
       {{- if not (eq .Values.dx.mountHostLogs false) }}
       - name: host-var-log
         hostPath: {path: /var/log}

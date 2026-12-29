@@ -1,0 +1,130 @@
+{{- if eq (include "soc.dxCalibrator.enabled" .) "true" }}
+{{- $ns := .Values.namespaces.honey }}
+{{- $tlsImg := .Values.images.tlsKubectl | default .Values.images.kubectl }}
+{{- $clusterDomain := .Values.clusterDomain | default "cluster.local" }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: dx-calibrator-tls
+  namespace: {{ $ns }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: dx-calibrator-tls
+  namespace: {{ $ns }}
+rules:
+- apiGroups: [""]
+  resources: [secrets]
+  verbs: [get, create, patch, update]
+- apiGroups: [""]
+  resources: [pods]
+  verbs: [get, list, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: dx-calibrator-tls
+  namespace: {{ $ns }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: dx-calibrator-tls
+subjects:
+- kind: ServiceAccount
+  name: dx-calibrator-tls
+  namespace: {{ $ns }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  annotations:
+    resources.gardener.cloud/ignore: "true"
+  name: dx-calibrator-tls-{{ printf "v1|%s|%s|%s" $tlsImg $ns $clusterDomain | sha256sum | trunc 8 }}
+  namespace: {{ $ns }}
+spec:
+  backoffLimit: 30
+  template:
+    metadata:
+      labels:
+        app: dx-calibrator-tls
+    spec:
+      restartPolicy: OnFailure
+      serviceAccountName: dx-calibrator-tls
+      containers:
+      - name: ensure-tls
+        image: {{ $tlsImg | quote }}
+        command:
+        - /bin/sh
+        - -c
+        - |
+          set -eu
+          command -v openssl >/dev/null
+          SECRET=dx-calibrator-tls
+          RENEW_SECONDS=604800
+
+          has_key() {
+            val=$(kubectl -n "$HONEY_NS" get secret "$SECRET" -o jsonpath="{.data.$1}" 2>/dev/null || true)
+            [ -n "$val" ]
+          }
+
+          was_present=false
+          if kubectl -n "$HONEY_NS" get secret "$SECRET" >/dev/null 2>&1; then
+            was_present=true
+            if has_key 'tls\.crt' && has_key 'tls\.key' && has_key 'ca\.crt'; then
+              if kubectl -n "$HONEY_NS" get secret "$SECRET" -o jsonpath='{.data.tls\.crt}' | base64 -d \
+                | openssl x509 -noout -checkend "$RENEW_SECONDS" >/dev/null 2>&1; then
+                echo "dx-calibrator-tls: $HONEY_NS/$SECRET present and valid"
+                exit 0
+              fi
+            fi
+            echo "dx-calibrator-tls: $HONEY_NS/$SECRET incomplete or expiring soon, rotating"
+          fi
+
+          umask 077
+          d=$(mktemp -d)
+          trap 'rm -rf "${d:?}"' EXIT
+
+          cat > "$d/ca.ext" <<EXT
+          basicConstraints=critical,CA:TRUE,pathlen:0
+          keyUsage=critical,keyCertSign
+          subjectKeyIdentifier=hash
+          EXT
+          cat > "$d/server.ext" <<EXT
+          basicConstraints=CA:FALSE
+          keyUsage=digitalSignature
+          extendedKeyUsage=serverAuth
+          authorityKeyIdentifier=keyid
+          subjectAltName=DNS:dx-calibrator.$HONEY_NS.svc.$CLUSTER_DOMAIN,DNS:dx-calibrator.$HONEY_NS.svc,DNS:dx-calibrator.$HONEY_NS,DNS:dx-calibrator
+          EXT
+
+          openssl ecparam -name prime256v1 -genkey -noout -out "$d/ca.key"
+          openssl req -new -key "$d/ca.key" -subj "/CN=dx-calibrator-ca" -out "$d/ca.csr"
+          openssl x509 -req -in "$d/ca.csr" -signkey "$d/ca.key" -days 3650 -extfile "$d/ca.ext" -out "$d/ca.crt" 2>/dev/null
+          openssl ecparam -name prime256v1 -genkey -noout -out "$d/tls.key"
+          openssl req -new -key "$d/tls.key" -subj "/CN=dx-calibrator.$HONEY_NS.svc" -out "$d/tls.csr"
+          openssl x509 -req -in "$d/tls.csr" -CA "$d/ca.crt" -CAkey "$d/ca.key" -CAcreateserial \
+            -days 825 -extfile "$d/server.ext" -out "$d/tls.crt" 2>/dev/null
+          rm -f "$d/ca.key"
+
+          kubectl -n "$HONEY_NS" create secret generic "$SECRET" \
+            --from-file=tls.crt="$d/tls.crt" \
+            --from-file=tls.key="$d/tls.key" \
+            --from-file=ca.crt="$d/ca.crt" \
+            --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+          echo "dx-calibrator-tls: created $HONEY_NS/$SECRET"
+
+          if $was_present; then
+            kubectl -n "$HONEY_NS" delete pod -l "app=dx-calibrator" --ignore-not-found --wait=false >/dev/null
+            kubectl -n "$HONEY_NS" delete pod -l "app=dx-daemon" --ignore-not-found --wait=false >/dev/null
+            echo "dx-calibrator-tls: restarted dx-calibrator and dx-daemon"
+          fi
+        env:
+        - name: HOME
+          value: "/tmp"
+        - name: HONEY_NS
+          value: {{ $ns | quote }}
+        - name: CLUSTER_DOMAIN
+          value: {{ $clusterDomain | quote }}
+{{- end }}

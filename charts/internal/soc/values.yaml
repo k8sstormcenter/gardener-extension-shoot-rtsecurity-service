@@ -405,6 +405,8 @@ adaptiveExport:
 
 dx:
   enabled: true
+  calibrator:
+    enabled: true
   capturePolicy: "adaptive_base"
   staticExclude: ""
   staticWindowSeconds: ""

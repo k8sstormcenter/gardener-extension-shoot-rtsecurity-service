@@ -255,3 +255,22 @@ exists to prevent. Note the units differ by design: Kubernetes writes Mi, Go wri
 {{- end -}}
 {{- printf "%dMiB" (div (mul $limMiB 8) 10) -}}
 {{- end }}
+
+{{- define "soc.dxCalibrator.enabled" -}}
+{{- $on := true -}}
+{{- if hasKey .Values "calibrator" -}}
+{{- if and (kindIs "map" .Values.calibrator) (hasKey .Values.calibrator "enabled") -}}
+{{- $on = .Values.calibrator.enabled -}}
+{{- end -}}
+{{- else if and .Values.dx (hasKey .Values.dx "calibrator") (kindIs "map" .Values.dx.calibrator) (hasKey .Values.dx.calibrator "enabled") -}}
+{{- $on = .Values.dx.calibrator.enabled -}}
+{{- end -}}
+{{- $img := .Values.images.dxDaemon | default "" -}}
+{{- $pre := false -}}
+{{- range list "-justice" "-active" "-intelligence" "-heroic" "-gregorian" "-fury" "-echo" "-deodorant" "-citadel" "-bastion" "-anvil" -}}
+{{- if contains . $img -}}
+{{- $pre = true -}}
+{{- end -}}
+{{- end -}}
+{{- if and .Values.dx.enabled $on (not $pre) -}}true{{- end -}}
+{{- end }}
