@@ -16,7 +16,7 @@ images:
   # 24.3.x and matches no published patch tag. Keep the digest form.
   clickhouseKeeper: "clickhouse/clickhouse-keeper:24.3@sha256:163a91f5fec55376205437d9449dfe23d89ce8ef381e027b7fbbdbc872b0c2f0"
   clickhouseServer: "clickhouse/clickhouse-server:24.8"
-  kubescapeOperator: "docker.io/entlein/duckling:operator-66d82249@sha256:29055a76d39e86df8c113f9e4b9ebf3523abca429dfadc1adb9ffa9cce58eacc"
+  kubescapeOperator: "docker.io/entlein/duckling:operator-abe2c9dc@sha256:c71c1144c2d10bfbb4894c5099c4e4c4eed0353b4b0b51e02f2c22d2dff98100"
   kubescapeStorage: "docker.io/entlein/duckling:m3-768ccf03-lts297-garble@sha256:017039e5df271866e7489a11bad4e15e10cc810a1f25b09b6d6b61996e517d57"
   # Runs the two certgen init containers on storage.
   certgenKubectl: "docker.io/entlein/duckling:kubectl-1.36.1@sha256:e2b97dde9666986c61c56d49aae85a714b89b69392baa531438e74ec34096fb4"
@@ -31,7 +31,7 @@ images:
   tlsKubectl: "docker.io/billofbehavior/bob-operator:kubectl-1.36.1@sha256:e2b97dde9666986c61c56d49aae85a714b89b69392baa531438e74ec34096fb4"
   adaptiveExport: "docker.io/tanzeee/adaptive-export:0.16.99-kickass-rc1@sha256:7b237c663e69bd913037807cb67012423d0015be5380fc479cee34032df0860e"
   # Digest-pinned like the rest: this is a pre-release line, where the tag moves.
-  dxDaemon: "docker.io/tanzeee/dx-daemon:0.6.0-kickass-rc2@sha256:5d9959f004375ad0fd328d3bd1ffd3e766e6d20b0c498f9d478d24a84c37d1b5"
+  dxDaemon: "docker.io/tanzeee/dx-daemon:0.6.0-kickass-rc3@sha256:cfb940f80c28a433e842349f723eecacd74031530de780c989f803ab6da3d2db"
   vizierPem: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-justice-rc.2@sha256:ad8b4f66c2d7a7d279c2dcb077dab032b4f524f84a5b7843544b4aa84f449b2f"
   standalonePem: "ghcr.io/k8sstormcenter/pem-direct:0.1.0-justice-rc.2@sha256:e4faa75aacc58211e4956378364f91b67418b361ec4ed4b9bb26a374d70601d4"
 
