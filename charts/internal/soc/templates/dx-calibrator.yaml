@@ -133,6 +133,7 @@ spec:
       containers:
       - name: dx-calibrator
         image: {{ .Values.images.dxDaemon }}
+        terminationMessagePolicy: FallbackToLogsOnError
         command:
         - /usr/local/bin/dx-calibrator
         env:

@@ -164,7 +164,8 @@ spec:
           requests: {cpu: 10m, memory: 16Mi}
           limits: {cpu: 100m, memory: 64Mi}
       containers:
-      - env:
+      - terminationMessagePolicy: FallbackToLogsOnError
+        env:
         - name: HOST_IP
           valueFrom:
             fieldRef:
