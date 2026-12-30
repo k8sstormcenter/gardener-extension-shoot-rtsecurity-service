@@ -31,7 +31,7 @@ images:
   tlsKubectl: "docker.io/billofbehavior/bob-operator:kubectl-1.36.1@sha256:e2b97dde9666986c61c56d49aae85a714b89b69392baa531438e74ec34096fb4"
   adaptiveExport: "docker.io/tanzeee/adaptive-export:0.16.99-kickass-rc2@sha256:351c73dd0f14397a1ded635997fb8e339ac8cfc3be8e61b0f2adf51c236f3483"
   # Digest-pinned like the rest: this is a pre-release line, where the tag moves.
-  dxDaemon: "docker.io/tanzeee/dx-daemon:0.6.0-kickass-rc5@sha256:bd97ee2e4f627c1b29e22a91cb5a08717fa88e49874995c8c00bb1daffe851c1"
+  dxDaemon: "docker.io/tanzeee/dx-daemon:0.6.0-kickass-rc6@sha256:36bbaa2eef589832fdd211bce5b3b4dd60a194d46fccef02f93cc267a7b01525"
   vizierPem: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-justice-rc.2@sha256:ad8b4f66c2d7a7d279c2dcb077dab032b4f524f84a5b7843544b4aa84f449b2f"
   standalonePem: "ghcr.io/k8sstormcenter/pem-direct:0.1.0-justice-rc.2@sha256:e4faa75aacc58211e4956378364f91b67418b361ec4ed4b9bb26a374d70601d4"
 
@@ -113,7 +113,7 @@ clickhouse:
       cpu: 250m
       memory: 512Mi
     limits:
-      cpu: "1"
+      cpu: "4"
       memory: 4Gi
   keeper:
     replicas: 1
