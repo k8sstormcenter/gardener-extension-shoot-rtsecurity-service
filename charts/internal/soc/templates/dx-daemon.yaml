@@ -285,7 +285,8 @@ spec:
         app: dx-daemon
     spec:
       containers:
-      - env:
+      - terminationMessagePolicy: FallbackToLogsOnError
+        env:
         - name: NODE_NAME
           valueFrom:
             fieldRef:
