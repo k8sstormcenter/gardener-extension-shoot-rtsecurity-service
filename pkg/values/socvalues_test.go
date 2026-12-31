@@ -68,9 +68,9 @@ func TestChartExternalModeDefaults(t *testing.T) {
 		"PX_TOTAL_CONN_TRACKER_MEM_USAGE",
 		"134217728",
 		"version: 0.14.23-kickass-rc.2",
-		"docker.io/entlein/duckling:v0.1.0-kickass-rc3-1902e752-garble@sha256:291d1e25e1d839b0b885abcca467eae39c63458cd92b6fdda5d7b689ba51b761",
-		"docker.io/entlein/duckling:operator-abe2c9dc@sha256:c71c1144c2d10bfbb4894c5099c4e4c4eed0353b4b0b51e02f2c22d2dff98100",
-		"docker.io/entlein/duckling:m3-768ccf03-lts297-garble@sha256:017039e5df271866e7489a11bad4e15e10cc810a1f25b09b6d6b61996e517d57",
+		"docker.io/entlein/duckling:v0.1.0-kickass-rc8-7a0d76d4-garble@sha256:debe3231750079525c792fe284fb03b51249a7fe09ff2aa2a136bb5a778f153b",
+		"docker.io/entlein/duckling:operator-d1fa0f48@sha256:eec5e6c081e222d5ecb6bd92db1f128b074976c02f8cb7f21348c2f11278110e",
+		"docker.io/entlein/duckling:m3-b8bc2343-lts297-garble@sha256:880114d438849752099515bd10db4750243a22f9e93f3beb6b15d65ebdc9fe17",
 		`"eventDedup": {"enabled": true, "slotsExponent": 18}`,
 		`"spoController": {`,
 		"name: apparmorattachments.sbob.k8sstormcenter.io",
@@ -630,7 +630,7 @@ func TestBobAutoSBoBRBACMatchesBobDaemonChart(t *testing.T) {
 		t.Skip("helm not installed")
 	}
 
-	chartVersion := "1.41.0-duckling302-kickass-rc3"
+	chartVersion := "1.41.0-duckling302-kickass-rc8"
 
 	tmpDir := t.TempDir()
 	pullOut, err := exec.Command(
