@@ -67,7 +67,7 @@ func TestChartExternalModeDefaults(t *testing.T) {
 		"900",
 		"PX_TOTAL_CONN_TRACKER_MEM_USAGE",
 		"134217728",
-		"version: 0.14.23-justice-rc.2",
+		"version: 0.14.23-kickass-rc.2",
 		"docker.io/entlein/duckling:v0.1.0-kickass-rc3-1902e752-garble@sha256:291d1e25e1d839b0b885abcca467eae39c63458cd92b6fdda5d7b689ba51b761",
 		"docker.io/entlein/duckling:operator-abe2c9dc@sha256:c71c1144c2d10bfbb4894c5099c4e4c4eed0353b4b0b51e02f2c22d2dff98100",
 		"docker.io/entlein/duckling:m3-768ccf03-lts297-garble@sha256:017039e5df271866e7489a11bad4e15e10cc810a1f25b09b6d6b61996e517d57",
@@ -186,7 +186,7 @@ func TestChartStandalonePemMode(t *testing.T) {
 	)
 	for _, want := range []string{
 		"name: vizier-pem",
-		"ghcr.io/k8sstormcenter/pem-direct:0.1.0-justice-rc.2@sha256:e4faa75aacc58211e4956378364f91b67418b361ec4ed4b9bb26a374d70601d4",
+		"ghcr.io/k8sstormcenter/pem-direct:0.1.0-kickass-rc.2@sha256:8c6d87ad85dcad0a355ee66788cdb7733439535b0980efe5b2af8e33745eb0d0",
 		"PL_STANDALONE_PEM",
 		"DX_STANDALONE_PEM",
 		"ADAPTIVE_MUTATION_ADDR",
@@ -501,7 +501,7 @@ func applyPemPatchAndValidateProbes(patchJSON string) error {
 					Containers: []corev1.Container{
 						{
 							Name:  "pem",
-							Image: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-justice-rc.2",
+							Image: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-kickass-rc.2",
 							ReadinessProbe: &corev1.Probe{
 								ProbeHandler: corev1.ProbeHandler{
 									HTTPGet: &corev1.HTTPGetAction{
