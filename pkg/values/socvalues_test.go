@@ -55,8 +55,8 @@ func TestChartExternalModeDefaults(t *testing.T) {
 		"CLICKHOUSE_DATABASE",
 		"sensor_db",
 		"DNS answer outside the profiled addresses",
-		"docker.io/tanzeee/adaptive-export:0.16.99-kickass-rc3@sha256:e8f772297d875582a9959b9a097587bda4de19ee2cce5f613e0b3c9a65d200b4",
-		"docker.io/tanzeee/dx-daemon:0.6.0-kickass-rc16@sha256:9b6f184a33572369c140a9999fbb4808fef38cb0104211ff06af502af6af843e",
+		"docker.io/tanzeee/adaptive-export:0.16.99-lame-rc1@sha256:d6622feb9d6f3b5a7ae7491b1d410e2275f168640b498288656a395aeeaf3c3c",
+		"docker.io/tanzeee/dx-daemon:0.6.0-lame-rc1@sha256:d78be92e053048e48e2d12e9804746857e4df551d7d0416c39c78207d24bd4b4",
 		"name: DX_SCORER_B",
 		"ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-intelligence-rc.1@sha256:66da6932a1f889a5d0d000805d95e23e3035349bd62026d6b98e926736c020f1",
 		"selinuxprofiles",
@@ -67,7 +67,7 @@ func TestChartExternalModeDefaults(t *testing.T) {
 		"900",
 		"PX_TOTAL_CONN_TRACKER_MEM_USAGE",
 		"134217728",
-		"version: 0.14.23-kickass-rc.2",
+		"version: 0.14.23-lame-rc.1",
 		"docker.io/entlein/duckling:v0.1.0-kickass-rc8-7a0d76d4-garble@sha256:debe3231750079525c792fe284fb03b51249a7fe09ff2aa2a136bb5a778f153b",
 		"docker.io/entlein/duckling:operator-d1fa0f48@sha256:eec5e6c081e222d5ecb6bd92db1f128b074976c02f8cb7f21348c2f11278110e",
 		"docker.io/entlein/duckling:m3-b8bc2343-lts297-garble@sha256:880114d438849752099515bd10db4750243a22f9e93f3beb6b15d65ebdc9fe17",
@@ -186,7 +186,7 @@ func TestChartStandalonePemMode(t *testing.T) {
 	)
 	for _, want := range []string{
 		"name: vizier-pem",
-		"ghcr.io/k8sstormcenter/pem-direct:0.1.0-kickass-rc.2@sha256:8c6d87ad85dcad0a355ee66788cdb7733439535b0980efe5b2af8e33745eb0d0",
+		"ghcr.io/k8sstormcenter/pem-direct:0.1.0-lame-rc.1@sha256:7e4a41e434bc4b88c2b3752e76eda8a8ad054668d8f56513fc2d520dff170dcc",
 		"PL_STANDALONE_PEM",
 		"DX_STANDALONE_PEM",
 		"ADAPTIVE_MUTATION_ADDR",
@@ -501,7 +501,7 @@ func applyPemPatchAndValidateProbes(patchJSON string) error {
 					Containers: []corev1.Container{
 						{
 							Name:  "pem",
-							Image: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-kickass-rc.2",
+							Image: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-lame-rc.1",
 							ReadinessProbe: &corev1.Probe{
 								ProbeHandler: corev1.ProbeHandler{
 									HTTPGet: &corev1.HTTPGetAction{
