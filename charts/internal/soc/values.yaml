@@ -29,9 +29,9 @@ images:
   # Needs kubectl, openssl, and a shell for in-cluster TLS certificate generation
   # (alpine/k8s omits the openssl binary).
   tlsKubectl: "docker.io/billofbehavior/bob-operator:kubectl-1.36.1@sha256:e2b97dde9666986c61c56d49aae85a714b89b69392baa531438e74ec34096fb4"
-  adaptiveExport: "docker.io/tanzeee/adaptive-export:0.16.99-lame-rc1@sha256:d6622feb9d6f3b5a7ae7491b1d410e2275f168640b498288656a395aeeaf3c3c"
+  adaptiveExport: "docker.io/tanzeee/adaptive-export:0.16.99-lame-rc2@sha256:3b5318d2048437ad72a477e6360a2bb180b6ddeb40afd65d9a079e578921bbb2"
   # Digest-pinned like the rest: this is a pre-release line, where the tag moves.
-  dxDaemon: "docker.io/tanzeee/dx-daemon:0.6.0-lame-rc1@sha256:d78be92e053048e48e2d12e9804746857e4df551d7d0416c39c78207d24bd4b4"
+  dxDaemon: "docker.io/tanzeee/dx-daemon:0.6.0-lame-rc2@sha256:e98c0f9633e9215e9526dca8de5362839a4b01ee2e764e8929a86baf94be244d"
   vizierPem: "ghcr.io/k8sstormcenter/vizier-pem_image:0.14.23-lame-rc.1@sha256:15b751713f21d09fbc3c9723e3e6e651766ee37814ed66c350be9c3ea79b124e"
   standalonePem: "ghcr.io/k8sstormcenter/pem-direct:0.1.0-lame-rc.1@sha256:7e4a41e434bc4b88c2b3752e76eda8a8ad054668d8f56513fc2d520dff170dcc"
 
