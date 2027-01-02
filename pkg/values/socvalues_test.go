@@ -56,7 +56,7 @@ func TestChartExternalModeDefaults(t *testing.T) {
 		"sensor_db",
 		"DNS answer outside the profiled addresses",
 		"docker.io/tanzeee/adaptive-export:0.16.99-lame-rc4@sha256:a99c812979c6ff831b314a801fcbb8007d58178638e270d072210a0c34be955f",
-		"docker.io/tanzeee/dx-daemon:0.6.0-lame-rc4@sha256:90e68a5c30990828a1a97a12fbd003f3366c1322f0bb5d0f750e1a744edfbc54",
+		"docker.io/tanzeee/dx-daemon:0.6.0-lame-rc5@sha256:47f39f8ae3853c99723ad48a8306c23eea6a11462c73329416e50dbe0b1973ef",
 		"name: DX_SCORER_B",
 		"ghcr.io/k8sstormcenter/operator-operator_image:0.2.3-intelligence-rc.1@sha256:66da6932a1f889a5d0d000805d95e23e3035349bd62026d6b98e926736c020f1",
 		"selinuxprofiles",
